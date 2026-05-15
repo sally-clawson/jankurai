@@ -46,6 +46,7 @@
     "docs/tuiwright.md": "standard",
     "conformance/": "standard",
     "schemas/": "standard",
+    "schemas/bundle-size-baseline.schema.json": "@neverhuman",
     "schemas/coverage-*.schema.json": "agent",
     "schemas/mobile-permissions.schema.json": "@neverhuman",
     "contracts/": "standard",
