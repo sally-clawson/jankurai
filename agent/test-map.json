@@ -161,6 +161,10 @@
       "command": "just score",
       "purpose": "verify docs remain agent-readable and routed"
     },
+    "docs/BAD_MOBILE.md": {
+      "command": "cargo test -p jankurai --test mobile_bad_behavior bad_mobile_md_carries_remediation_subsections_for_hlt044_and_hlt047",
+      "purpose": "verify BAD_MOBILE.md HLT-044/HLT-047 Remediation subsections, pattern-class structure, and the 6-row signal-taxonomy table; owned by @neverhuman (Jankurai maintainer handle)"
+    },
     "docs/COVERAGE_*.md": {
       "command": "just score",
       "purpose": "verify coverage evidence docs remain routed through the score lane"

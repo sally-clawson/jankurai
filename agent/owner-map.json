@@ -38,6 +38,7 @@
     "assets/": "paper",
     "docs/": "standard",
     "docs/BAD_EXPO.md": "@neverhuman",
+    "docs/BAD_MOBILE.md": "@neverhuman",
     "docs/COVERAGE_*.md": "agent",
     "docs/BAD_RN.md": "@neverhuman",
     "docs/BAD_IOS.md": "@neverhuman",
