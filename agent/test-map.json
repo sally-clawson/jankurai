@@ -205,6 +205,10 @@
       "command": "cargo test -p jankurai --test schema_contracts",
       "purpose": "verify coverage evidence schemas and fixtures"
     },
+    "schemas/mobile-allowlist.schema.json": {
+      "command": "cargo test -p jankurai --test schema_contracts mobile_allowlist_schema_parses_and_fixture_validates",
+      "purpose": "verify mobile-allowlist schema (HLT-044/HLT-047 path-scoped suppression) including the R6-8 conditional path_glob constraint that forbids '**' on HLT-047 entries; owned by @neverhuman (Jankurai maintainer handle)"
+    },
     "contracts/": {
       "command": "just score",
       "purpose": "verify contract source guidance remains audit-visible"
