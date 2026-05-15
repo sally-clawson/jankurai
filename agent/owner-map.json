@@ -37,6 +37,7 @@
     "agent/": "agent",
     "assets/": "paper",
     "docs/": "standard",
+    "docs/BAD_MOBILE.md": "@neverhuman",
     "docs/COVERAGE_*.md": "agent",
     "docs/tuiwright.md": "standard",
     "conformance/": "standard",
