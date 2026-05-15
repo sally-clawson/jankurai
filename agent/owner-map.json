@@ -50,6 +50,8 @@
     "schemas/coverage-*.schema.json": "agent",
     "schemas/mobile-allowlist.schema.json": "@neverhuman",
     "schemas/mobile-permissions.schema.json": "@neverhuman",
+    "crates/jankurai/templates/profiles/expo-ts.json": "@neverhuman",
+    "crates/jankurai/templates/profiles/rn-bare-ts.json": "@neverhuman",
     "contracts/": "standard",
     "db/": "standard",
     "ops/": "ops",

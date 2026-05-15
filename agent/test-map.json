@@ -217,6 +217,14 @@
       "command": "cargo test -p jankurai --test schema_contracts mobile_permissions_schema_parses_and_fixture_validates",
       "purpose": "verify the mobile-permissions schema parses, $id matches, and well-formed mobile-permissions.toml validates; owned by @neverhuman (Jankurai maintainer handle)"
     },
+    "crates/jankurai/templates/profiles/expo-ts.json": {
+      "command": "cargo test -p jankurai --lib bundled_profile_contract",
+      "purpose": "verify the Expo (TypeScript) init profile manifest matches BUNDLED_PROFILE_IDS, resolves through resolve_profile, and declares mergePolicy for every non-keep-existing generated path; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "crates/jankurai/templates/profiles/rn-bare-ts.json": {
+      "command": "cargo test -p jankurai --lib bundled_profile_contract",
+      "purpose": "verify the React Native bare (TypeScript) init profile manifest matches BUNDLED_PROFILE_IDS, resolves through resolve_profile, and declares mergePolicy for every non-keep-existing generated path; owned by @neverhuman (Jankurai maintainer handle)"
+    },
     "contracts/": {
       "command": "just score",
       "purpose": "verify contract source guidance remains audit-visible"
