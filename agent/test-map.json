@@ -165,6 +165,10 @@
       "command": "just score",
       "purpose": "verify coverage evidence docs remain routed through the score lane"
     },
+    "docs/BAD_EXPO.md": {
+      "command": "just check",
+      "purpose": "verify the Expo bad-behavior catalog renders cleanly with required sections and intact follow-up reference"
+    },
     "conformance/": {
       "command": "just conformance",
       "purpose": "verify seed conformance fixtures and expected decisions remain present"
