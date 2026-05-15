@@ -48,6 +48,7 @@
     "schemas/": "standard",
     "schemas/bundle-size-baseline.schema.json": "@neverhuman",
     "schemas/coverage-*.schema.json": "agent",
+    "schemas/mobile-allowlist.schema.json": "@neverhuman",
     "schemas/mobile-permissions.schema.json": "@neverhuman",
     "contracts/": "standard",
     "db/": "standard",
