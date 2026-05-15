@@ -201,6 +201,38 @@
       "command": "just conformance",
       "purpose": "verify seed conformance fixtures and expected decisions remain present"
     },
+    "conformance/fixtures/mobile-hl3-pass-minimal/": {
+      "command": "cargo test -p jankurai --test conformance_smoke",
+      "purpose": "verify the §6.2 mobile-hl3-pass-minimal fixture (expo-ts profile, native targets, app.json) stays present and asserts zero HLT-044..HLT-051 findings; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/fixtures/mobile-monorepo-hl3-pass-minimal/": {
+      "command": "cargo test -p jankurai --test conformance_smoke",
+      "purpose": "verify the §6.2 mobile-monorepo-hl3-pass-minimal fixture (apps/mobile/ react-native + apps/mobile/ios/ + apps/mobile/android/) asserts the §6.1 MobileSurface sub-root auto-detect works without --mobile-root and emits zero HLT-044..HLT-051 findings; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/fixtures/rust-only-no-mobile-findings/": {
+      "command": "cargo test -p jankurai --test conformance_smoke",
+      "purpose": "verify the §6.2 rust-only-no-mobile-findings negative-gating fixture (Rust + Postgres, no package.json, no ios/, no android/, no app.json) catches the regression where a mobile detector keys on Cargo.toml instead of consulting MobileSurface; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/fixtures/web-react-no-mobile-findings/": {
+      "command": "cargo test -p jankurai --test conformance_smoke",
+      "purpose": "verify the §6.2 web-react-no-mobile-findings negative-gating fixture (react but not react-native, weak tsconfig.json firing HLT-031) catches the 'any React looks like RN' regression in has_rn while keeping observed_rules non-empty; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/expected/mobile-hl3-pass-minimal.repo-score.json": {
+      "command": "cargo test -p jankurai --test conformance_smoke",
+      "purpose": "verify the §6.2 mobile-hl3-pass-minimal expected repo-score JSON stays in sync with the fixture's pass shape and zero-HLT-044..HLT-051 contract; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/expected/mobile-monorepo-hl3-pass-minimal.repo-score.json": {
+      "command": "cargo test -p jankurai --test conformance_smoke",
+      "purpose": "verify the §6.2 mobile-monorepo-hl3-pass-minimal expected repo-score JSON pins the apps/mobile sub-root auto-detect contract (no --mobile-root flag) and zero-HLT-044..HLT-051; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/expected/rust-only-no-mobile-findings.repo-score.json": {
+      "command": "cargo test -p jankurai --test conformance_smoke",
+      "purpose": "verify the §6.2 rust-only-no-mobile-findings expected repo-score JSON locks the zero-HLT-044..HLT-051 contract for a Rust-only repo; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/expected/web-react-no-mobile-findings.repo-score.json": {
+      "command": "cargo test -p jankurai --test conformance_smoke",
+      "purpose": "verify the §6.2 web-react-no-mobile-findings expected repo-score JSON pins zero-HLT-044..HLT-051 plus a non-empty observed_rules assertion anchored on HLT-031-TYPESCRIPT-BAD-BEHAVIOR; owned by @neverhuman (Jankurai maintainer handle)"
+    },
     "examples/perfect-web-api-db/": {
       "command": "cargo test -p jankurai",
       "purpose": "verify the reference platform scaffold stays machine-readable"

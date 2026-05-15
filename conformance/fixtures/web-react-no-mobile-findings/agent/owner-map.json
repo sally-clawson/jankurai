@@ -1,0 +1,13 @@
+{
+  "workspace": "web-react-no-mobile-findings",
+  "owners": {
+    "AGENTS.md": "agent",
+    "Justfile": "workspace",
+    "README.md": "workspace",
+    "agent/": "agent",
+    "docs/": "standard",
+    "package.json": "workspace",
+    "tsconfig.json": "workspace",
+    "src/": "workspace"
+  }
+}

@@ -1,0 +1,11 @@
+fixture_id = "mobile-hl3-pass-minimal"
+changed_paths = ["README.md"]
+expected_audit_decision = "pass"
+expected_witness_decision = "pass"
+expected_rules = []
+expected_missing_evidence = []
+proof_receipts = "proof-receipts"
+baseline = "auto-current"
+minimum_score = 0
+fail_on = ["critical", "high"]
+advisory_on = ["medium", "low"]

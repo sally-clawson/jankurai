@@ -1,0 +1,37 @@
+{
+  "workspace": "web-react-no-mobile-findings",
+  "tests": {
+    "AGENTS.md": {
+      "command": "cargo check -p fixture",
+      "purpose": "fixture fast lane"
+    },
+    "Justfile": {
+      "command": "cargo check -p fixture",
+      "purpose": "fixture fast lane"
+    },
+    "README.md": {
+      "command": "cargo check -p fixture",
+      "purpose": "fixture fast lane"
+    },
+    "agent/": {
+      "command": "cargo check -p fixture",
+      "purpose": "fixture fast lane"
+    },
+    "docs/": {
+      "command": "cargo check -p fixture",
+      "purpose": "fixture fast lane"
+    },
+    "package.json": {
+      "command": "cargo check -p fixture",
+      "purpose": "fixture fast lane"
+    },
+    "tsconfig.json": {
+      "command": "cargo check -p fixture",
+      "purpose": "fixture fast lane"
+    },
+    "src/": {
+      "command": "cargo check -p fixture",
+      "purpose": "fixture fast lane"
+    }
+  }
+}

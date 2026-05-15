@@ -1,0 +1,15 @@
+{
+  "workspace": "mobile-hl3-pass-minimal",
+  "owners": {
+    "AGENTS.md": "agent",
+    "Justfile": "workspace",
+    "README.md": "workspace",
+    "agent/": "agent",
+    "docs/": "standard",
+    "app.json": "workspace",
+    "package.json": "workspace",
+    "tsconfig.json": "workspace",
+    "ios/": "workspace",
+    "android/": "workspace"
+  }
+}

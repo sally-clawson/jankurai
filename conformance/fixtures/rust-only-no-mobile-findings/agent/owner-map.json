@@ -1,0 +1,13 @@
+{
+  "workspace": "rust-only-no-mobile-findings",
+  "owners": {
+    "AGENTS.md": "agent",
+    "Justfile": "workspace",
+    "README.md": "workspace",
+    "agent/": "agent",
+    "docs/": "standard",
+    "Cargo.toml": "tools",
+    "src/": "workspace",
+    "db/": "standard"
+  }
+}

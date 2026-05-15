@@ -1,0 +1,19 @@
+{
+  "fixture": "mobile-monorepo-hl3-pass-minimal",
+  "primary_rule_id": null,
+  "expected_audit_decision": "pass",
+  "expected_witness_decision": "pass",
+  "claimed_conformance_level": "HL3",
+  "mobile_root_flag_required": false,
+  "expected_mobile_sub_root": "apps/mobile",
+  "expected_mobile_rule_findings": {
+    "HLT-044": 0,
+    "HLT-045": 0,
+    "HLT-046": 0,
+    "HLT-047": 0,
+    "HLT-048": 0,
+    "HLT-049": 0,
+    "HLT-050": 0,
+    "HLT-051": 0
+  }
+}
