@@ -47,6 +47,7 @@
     "conformance/": "standard",
     "schemas/": "standard",
     "schemas/coverage-*.schema.json": "agent",
+    "schemas/bundle-size-baseline.schema.json": "@neverhuman",
     "contracts/": "standard",
     "db/": "standard",
     "ops/": "ops",
