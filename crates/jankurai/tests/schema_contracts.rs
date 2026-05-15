@@ -2226,3 +2226,47 @@ fn finding_schema_documents_mobile_platform_enum() {
         "finding schema text must list mobile_platform enum members"
     );
 }
+
+#[test]
+fn jankurai_baselines_currently_seeded_inert() {
+    // Per docs/decisions/mobile_app_support_plan.md sec 6.5 + sec 6.6 §E2:
+    // on the Jankurai repo itself (no mobile app present), both bundle-size
+    // baselines ship as **inert seeds** so the HLT-049 detector is routable
+    // but emits zero findings against this repo. This test exists to catch
+    // accidental edits to those seed values; the day a real mobile app lands
+    // in this repo, this test becomes deletable in one line.
+    //
+    // The behavior contract for not_applicable handling is carried by
+    // hlt049_not_applicable_flag_is_load_bearing (§C) + the §6.2 negative-
+    // gating fixtures; this is purely a seed-convention guard.
+    let repo = repo_root();
+    for platform in ["ios", "android"] {
+        let path = repo
+            .join("agent/baselines")
+            .join(format!("main.bundle-size.{platform}.json"));
+        let text = fs::read_to_string(&path)
+            .unwrap_or_else(|err| panic!("read {}: {err}", path.display()));
+        let baseline: serde_json::Value = serde_json::from_str(&text)
+            .unwrap_or_else(|err| panic!("parse {}: {err}", path.display()));
+        assert_eq!(
+            baseline["platform"], platform,
+            "{} platform field must match filename platform",
+            path.display()
+        );
+        assert_eq!(
+            baseline["not_applicable"], serde_json::Value::Bool(true),
+            "{} must seed not_applicable=true while Jankurai has no mobile app",
+            path.display()
+        );
+        assert_eq!(
+            baseline["total_bytes"], serde_json::json!(0),
+            "{} must seed total_bytes=0",
+            path.display()
+        );
+        assert_eq!(
+            baseline["top_modules"], serde_json::json!([]),
+            "{} must seed top_modules=[]",
+            path.display()
+        );
+    }
+}

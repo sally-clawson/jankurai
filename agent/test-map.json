@@ -241,6 +241,38 @@
       "command": "cargo test -p jankurai --lib audit::language_rules::mobile_common",
       "purpose": "verify the MobileSurface struct + detect_mobile_surface + is_mobile_path + 3-step monorepo sub-root resolution (CLI override, project-config omitted v1, auto-detect) match the sec 6.1 surface-detection contract via the sec B table-driven test (>=8 rows: bare-Cargo, web-React, RN-bare, Expo-managed both-platforms, Expo-bare, Capacitor, monorepo-auto-detect, monorepo-two-candidates fallback advisory); owned by @neverhuman (Jankurai maintainer handle)"
     },
+    "crates/jankurai/src/audit/language_rules/mobile_rn.rs": {
+      "command": "cargo test -p jankurai --lib audit::language_rules::mobile_rn",
+      "purpose": "verify the React Native (bare RN) detector module skeleton compiles and returns an empty catalog() / findings() in sub-commit 4a (per-rule HLT-044..051 detector bodies land in sub-commits 4b–4i); owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "crates/jankurai/src/audit/language_rules/mobile_expo.rs": {
+      "command": "cargo test -p jankurai --lib audit::language_rules::mobile_expo",
+      "purpose": "verify the Expo (managed and bare) detector module skeleton compiles and returns an empty catalog() / findings() in sub-commit 4a (per-rule HLT-044..051 detector bodies land in sub-commits 4b–4i); owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "crates/jankurai/src/audit/language_rules/mobile_ios.rs": {
+      "command": "cargo test -p jankurai --lib audit::language_rules::mobile_ios",
+      "purpose": "verify the iOS (native target) detector module skeleton compiles and returns an empty catalog() / findings() in sub-commit 4a (per-rule HLT-044..051 detector bodies land in sub-commits 4b–4i); owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "crates/jankurai/src/audit/language_rules/mobile_android.rs": {
+      "command": "cargo test -p jankurai --lib audit::language_rules::mobile_android",
+      "purpose": "verify the Android (native target) detector module skeleton compiles and returns an empty catalog() / findings() in sub-commit 4a (per-rule HLT-044..051 detector bodies land in sub-commits 4b–4i); owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "agent/baselines/main.bundle-size.ios.json": {
+      "command": "cargo test -p jankurai --test schema_contracts jankurai_baselines_currently_seeded_inert",
+      "purpose": "verify the seeded iOS bundle-size baseline ships with the v1 inert convention (not_applicable=true, total_bytes=0, top_modules=[]) per mobile_app_support_plan.md sec 6.5; deletable in one line the day a real mobile app is added to this repo; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "agent/baselines/main.bundle-size.android.json": {
+      "command": "cargo test -p jankurai --test schema_contracts jankurai_baselines_currently_seeded_inert",
+      "purpose": "verify the seeded Android bundle-size baseline ships with the v1 inert convention (not_applicable=true, total_bytes=0, top_modules=[]) per mobile_app_support_plan.md sec 6.5; deletable in one line the day a real mobile app is added to this repo; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "agent/mobile-permissions.toml": {
+      "command": "cargo test -p jankurai --test schema_contracts mobile_permissions_schema_parses_and_fixture_validates",
+      "purpose": "verify the v1 empty mobile-permissions.toml carries schema_version + empty permission array and structurally validates against schemas/mobile-permissions.schema.json (real-repo validation extension per mobile_app_support_plan.md sec 6.6); owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "agent/mobile-allowlist.toml": {
+      "command": "cargo test -p jankurai --test schema_contracts mobile_allowlist_schema_parses_and_fixture_validates",
+      "purpose": "verify the v1 empty mobile-allowlist.toml carries schema_version + empty entry array and structurally validates against schemas/mobile-allowlist.schema.json (real-repo validation extension per mobile_app_support_plan.md sec 6.6); owned by @neverhuman (Jankurai maintainer handle)"
+    },
     "contracts/": {
       "command": "just score",
       "purpose": "verify contract source guidance remains audit-visible"
