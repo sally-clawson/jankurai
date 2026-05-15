@@ -38,6 +38,8 @@
     "assets/": "paper",
     "docs/": "standard",
     "docs/COVERAGE_*.md": "agent",
+    "docs/BAD_IOS.md": "@neverhuman",
+    "docs/BAD_ANDROID.md": "@neverhuman",
     "docs/tuiwright.md": "standard",
     "conformance/": "standard",
     "schemas/": "standard",
