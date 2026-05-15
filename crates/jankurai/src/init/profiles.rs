@@ -313,4 +313,25 @@ mod bundled_profile_contract {
             }
         }
     }
+
+    /// R6-1: mobile profiles must list the allowlist-justifications.md bootstrap stub in
+    /// generatedPaths so `jankurai init` scaffolds the sec 6.8 proof_path target for
+    /// first-allowlist adopters. See docs/decisions/mobile_app_support_plan.md sec 6.6 + R6-1.
+    #[test]
+    fn mobile_profiles_declare_allowlist_justifications_stub_in_generated_paths() {
+        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..");
+        let expected = "agent/allowlist-justifications.md";
+        for id in ["expo-ts", "rn-bare-ts"] {
+            let manifest = resolve_profile(&repo, id).unwrap();
+            assert!(
+                manifest
+                    .generated_paths
+                    .iter()
+                    .any(|p| p == expected),
+                "profile `{id}` must list `{expected}` in generatedPaths (R6-1 contract)"
+            );
+        }
+    }
 }
