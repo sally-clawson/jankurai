@@ -189,6 +189,10 @@
       "command": "just check",
       "purpose": "verify the Android platform-surface bad-behavior catalog stays present and well-formed for the mobile rule family (HLT-045 Android half, HLT-047 Android surface, HLT-050 Android half)"
     },
+    "docs/profiles/expo-ts.md": {
+      "command": "just check",
+      "purpose": "verify the Expo (TypeScript) profile reference doc stays present with the six sec 5 sections (summary, manifest summary copied verbatim from the JSON template, rules emitting HLT-044 through HLT-051, adoption notes, first-run story including deferred-lanes subsection, adoption skip-list) per mobile_app_support_plan.md sec 5; owned by @neverhuman (Jankurai maintainer handle)"
+    },
     "conformance/": {
       "command": "just conformance",
       "purpose": "verify seed conformance fixtures and expected decisions remain present"
