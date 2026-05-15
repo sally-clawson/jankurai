@@ -169,6 +169,10 @@
       "command": "just check",
       "purpose": "verify the Expo bad-behavior catalog renders cleanly with required sections and intact follow-up reference"
     },
+    "docs/BAD_RN.md": {
+      "command": "just check",
+      "purpose": "verify the React Native bad-behavior catalog stays routed and reviewed by @neverhuman"
+    },
     "conformance/": {
       "command": "just conformance",
       "purpose": "verify seed conformance fixtures and expected decisions remain present"

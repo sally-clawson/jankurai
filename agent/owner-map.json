@@ -39,6 +39,7 @@
     "docs/": "standard",
     "docs/BAD_EXPO.md": "@neverhuman",
     "docs/COVERAGE_*.md": "agent",
+    "docs/BAD_RN.md": "@neverhuman",
     "docs/tuiwright.md": "standard",
     "conformance/": "standard",
     "schemas/": "standard",
