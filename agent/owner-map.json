@@ -55,6 +55,7 @@
     "schemas/mobile-permissions.schema.json": "@neverhuman",
     "crates/jankurai/templates/profiles/expo-ts.json": "@neverhuman",
     "crates/jankurai/templates/profiles/rn-bare-ts.json": "@neverhuman",
+    "crates/jankurai/src/audit/language_rules/mobile_common.rs": "@neverhuman",
     "contracts/": "standard",
     "db/": "standard",
     "ops/": "ops",

@@ -1,0 +1,848 @@
+//! Mobile surface detection shared by every `mobile_*.rs` rule module.
+//!
+//! Per `docs/decisions/mobile_app_support_plan.md` sec 6.1, every mobile
+//! rule must gate execution through the canonical [`MobileSurface`] helper
+//! exposed here — reading raw file paths or `package.json` directly for
+//! gating outside this module is a review-blocking convention violation.
+//!
+//! This module is intentionally narrow: it answers the **single** question
+//! "is this repository a mobile surface, and which top-level sub-root does
+//! the mobile app live under?" once per audit run.
+//!
+//! Sub-commit 4a per plan sec 10. Bead jk-369.1 ships this scaffolding
+//! plus the §B `surface_detection_table_driven` `#[cfg(test)]` matrix.
+//! Detector modules (`mobile_rn.rs` / `mobile_ios.rs` / `mobile_android.rs`)
+//! and their lane wiring land in subsequent beads.
+
+use serde_json::Value as JsonValue;
+use std::path::{Path, PathBuf};
+
+/// Empirical, audit-time view of whether the repository (or its mobile
+/// sub-root) ships a mobile surface.
+///
+/// Re-detected on every `jankurai audit` run; never read from the profile
+/// (`agent/version.toml`). Per plan sec 6.1, the two systems may disagree
+/// and `MobileSurface` always wins for audit-time gating.
+///
+/// Field doc-comments are normative — each predicate is pinned to a single
+/// definition that the §B table tests treat as canonical. Re-interpreting
+/// a field inside a downstream detector is a review-blocking violation;
+/// add a new row to the table instead.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MobileSurface {
+    /// Monorepo sub-root the surface predicates evaluate against, when
+    /// resolved per the §6.1 three-step order. `None` means the predicates
+    /// evaluated against the repo root.
+    pub mobile_root: Option<PathBuf>,
+
+    /// `ios/` directory exists OR Expo `app.json` declares
+    /// `expo.ios.bundleIdentifier`. Capacitor, Cordova, and Expo-managed
+    /// all qualify (sec 6.1).
+    pub has_ios_target: bool,
+
+    /// `android/` directory exists OR Expo `app.json` declares
+    /// `expo.android.package` (sec 6.1).
+    pub has_android_target: bool,
+
+    /// `package.json` lists `react-native` as a direct dependency or
+    /// devDependency. Plain `react` (web React) is **not** sufficient
+    /// (sec 6.1) — avoids firing on web React projects.
+    pub has_rn: bool,
+
+    /// `app.json` with an `expo` block exists AND neither `ios/` nor
+    /// `android/` is checked in (sec 6.1).
+    pub has_expo_managed: bool,
+
+    /// `app.json` with an `expo` block exists AND at least one of `ios/`
+    /// or `android/` is checked in (sec 6.1).
+    pub has_expo_bare: bool,
+
+    /// Auto-detected multi-candidate set captured **only** when the §6.1
+    /// auto-detect step (option 3) found two or more sub-root candidates
+    /// and fell back to the repo root. Empty otherwise. Drives both the
+    /// stderr advisory naming the candidates and the §B
+    /// `monorepo_no_sub_root_configured_falls_back_to_root` row's
+    /// assertion that the advisory fired.
+    pub detected_candidates: Vec<PathBuf>,
+}
+
+/// Top-level directory names auto-detection ignores when scanning for
+/// mobile sub-root candidates. Mirrors the §6.1 exclusion list
+/// ("Common non-mobile top-level directories that must **never** match").
+const NEVER_CANDIDATE_DIRS: &[&str] = &[
+    "node_modules",
+    "target",
+    "dist",
+    "build",
+    "docs",
+    "scripts",
+];
+
+/// Detect the mobile surface for `repo_root`, honouring an optional
+/// CLI-supplied sub-root override (`--mobile-root`, wired in bead 4.7b).
+///
+/// Three-step resolution per plan sec 6.1:
+///
+/// 1. **CLI flag** (`cli_mobile_root`): if `Some`, used verbatim, no
+///    auto-detection.
+/// 2. **Project config** (`jankurai-fixture.toml` `[mobile] root = ...`):
+///    **omitted in v1** per epic-quality-pass pre-resolution — no config
+///    consultation exists in `crates/jankurai/src/audit/mod.rs` to thread
+///    a mobile root through. Documented in the commit message and the
+///    bead notes.
+/// 3. **Auto-detect**: scan top-level directories of `repo_root` (no
+///    recursion). A directory `d` is a candidate iff any of:
+///       - `<d>/package.json` exists and lists `react-native` in its
+///         **top-level `dependencies`** map (devDependencies do **not**
+///         qualify here — narrower than the `has_rn` predicate, per
+///         sec 6.1 lines 717-721).
+///       - `<d>/ios/` exists.
+///       - `<d>/android/` exists.
+///       - `<d>/app.json` exists and parses to JSON with a top-level
+///         `expo` object.
+///    Excluded: dot-prefixed directories and the `NEVER_CANDIDATE_DIRS`
+///    list. Exactly-one candidate → use it; zero-or-multiple → fall
+///    back to the repo root and emit a one-line stderr advisory.
+pub fn detect_mobile_surface(
+    repo_root: &Path,
+    cli_mobile_root: Option<&Path>,
+) -> MobileSurface {
+    let mut surface = MobileSurface::default();
+
+    // Step 1: explicit CLI override wins outright.
+    let resolved_root: PathBuf = if let Some(p) = cli_mobile_root {
+        let abs = if p.is_absolute() {
+            p.to_path_buf()
+        } else {
+            repo_root.join(p)
+        };
+        surface.mobile_root = Some(p.to_path_buf());
+        abs
+    } else {
+        // Step 2 (project config) is intentionally skipped per
+        // epic-quality-pass pre-resolution — there is no project
+        // config currently consulted by `audit/mod.rs`.
+        //
+        // Step 3: auto-detect candidates.
+        let candidates = auto_detect_mobile_candidates(repo_root);
+        match candidates.len() {
+            1 => {
+                let only = candidates.into_iter().next().expect("len == 1");
+                let rel = only
+                    .strip_prefix(repo_root)
+                    .map(|p| p.to_path_buf())
+                    .unwrap_or_else(|_| only.clone());
+                surface.mobile_root = Some(rel);
+                only
+            }
+            0 => repo_root.to_path_buf(),
+            _ => {
+                // Multi-candidate fallback. Surface the rejected set on
+                // `detected_candidates` and emit the one-line stderr
+                // advisory per sec 6.1 lines 717-719.
+                let rel_candidates: Vec<PathBuf> = candidates
+                    .iter()
+                    .map(|c| {
+                        c.strip_prefix(repo_root)
+                            .map(|p| p.to_path_buf())
+                            .unwrap_or_else(|_| c.clone())
+                    })
+                    .collect();
+                eprintln!(
+                    "warning: detected mobile candidates {:?} but no --mobile-root supplied; auditing repo root",
+                    rel_candidates
+                );
+                surface.detected_candidates = rel_candidates;
+                repo_root.to_path_buf()
+            }
+        }
+    };
+
+    populate_predicates(&mut surface, &resolved_root);
+    surface
+}
+
+impl MobileSurface {
+    /// True iff `path` is under one of the mobile-root prefixes
+    /// (`ios/`, `android/`, plus, when `mobile_root` is configured,
+    /// `<root>/ios/`, `<root>/android/`, `<root>/src/`, `<root>/app/`).
+    ///
+    /// Directory-prefix only — no import-graph traversal, no TS/JS
+    /// parser. Per plan sec 6.1 lines 670-695, this is the **only**
+    /// predicate that classifies paths for HLT-044/HLT-010
+    /// non-doubling, and it is deliberately narrower than `has_rn` to
+    /// keep the `mobile-fast` lane's static-scan property.
+    ///
+    /// When `mobile_root` is set, the **bare** sub-root prefix is
+    /// deliberately excluded so files like `<root>/.env`,
+    /// `<root>/babel.config.js`, `<root>/package.json` are still
+    /// classified as repo-root paths and reachable by HLT-010
+    /// secret-sprawl (sec 6.1 lines 745-755).
+    pub fn is_mobile_path(&self, path: &Path) -> bool {
+        let rel = normalize_path_str(path);
+        if rel.is_empty() {
+            return false;
+        }
+
+        // Base prefixes always count (repo-root layout).
+        if has_dir_prefix(&rel, "ios") || has_dir_prefix(&rel, "android") {
+            return true;
+        }
+
+        if let Some(root) = &self.mobile_root {
+            let root_str = normalize_path_str(root);
+            if root_str.is_empty() {
+                return false;
+            }
+            // Only the named sub-directories — bare `<root>/...` (e.g.
+            // `<root>/package.json`, `<root>/.env`) is intentionally
+            // excluded.
+            for sub in ["ios", "android", "src", "app"] {
+                let needle = format!("{root_str}/{sub}");
+                if has_dir_prefix(&rel, &needle) {
+                    return true;
+                }
+            }
+        }
+
+        false
+    }
+}
+
+/// Internal: populate `has_*` booleans from the resolved sub-root.
+fn populate_predicates(surface: &mut MobileSurface, root: &Path) {
+    let ios_dir = root.join("ios").is_dir();
+    let android_dir = root.join("android").is_dir();
+    let app_json_path = root.join("app.json");
+    let app_json = read_json(&app_json_path);
+
+    let (expo_obj, expo_ios_bundle, expo_android_pkg) = match app_json.as_ref() {
+        Some(JsonValue::Object(map)) => {
+            let expo = map.get("expo");
+            let ios_bundle = expo
+                .and_then(|e| e.get("ios"))
+                .and_then(|i| i.get("bundleIdentifier"))
+                .and_then(|v| v.as_str())
+                .is_some();
+            let android_pkg = expo
+                .and_then(|e| e.get("android"))
+                .and_then(|a| a.get("package"))
+                .and_then(|v| v.as_str())
+                .is_some();
+            (expo.is_some(), ios_bundle, android_pkg)
+        }
+        _ => (false, false, false),
+    };
+
+    surface.has_ios_target = ios_dir || expo_ios_bundle;
+    surface.has_android_target = android_dir || expo_android_pkg;
+    surface.has_rn = package_json_has_react_native(&root.join("package.json"));
+    surface.has_expo_managed = expo_obj && !ios_dir && !android_dir;
+    surface.has_expo_bare = expo_obj && (ios_dir || android_dir);
+}
+
+/// Internal: scan `repo_root` for mobile sub-root candidates per the
+/// §6.1 predicate. Scan depth is bounded to two levels: first every
+/// non-excluded top-level directory `<repo>/<d>`, then — when `<d>` is
+/// not itself a candidate — every non-excluded subdirectory
+/// `<repo>/<d>/<e>` (the standard monorepo workspace shape, e.g.
+/// `apps/mobile`, `packages/mobile-rn-bridge`). This matches the §B
+/// fixtures, which expect `apps/mobile` and `packages/mobile-rn-bridge`
+/// to be enumerated as candidates even though they live one level below
+/// the repo root. Deeper recursion is intentionally skipped — the
+/// `mobile-fast` lane's static-scan property forbids unbounded walks.
+fn auto_detect_mobile_candidates(repo_root: &Path) -> Vec<PathBuf> {
+    let top_level = list_candidate_dirs(repo_root);
+    let mut out: Vec<PathBuf> = Vec::new();
+    for dir in top_level {
+        if is_mobile_sub_root_candidate(&dir) {
+            out.push(dir);
+            continue;
+        }
+        // Workspace-parent shape (`apps/`, `packages/`, etc.): descend
+        // one more level and apply the same candidate predicate.
+        for child in list_candidate_dirs(&dir) {
+            if is_mobile_sub_root_candidate(&child) {
+                out.push(child);
+            }
+        }
+    }
+    out
+}
+
+/// Internal: deterministic list of `path`'s direct subdirectories,
+/// stripped of dot-prefixed names and `NEVER_CANDIDATE_DIRS`. Sorted
+/// alphabetically so the stderr advisory ordering and the §B fallback
+/// row's `advisory_candidates` assertion are stable across platforms.
+fn list_candidate_dirs(path: &Path) -> Vec<PathBuf> {
+    let entries = match std::fs::read_dir(path) {
+        Ok(it) => it,
+        Err(_) => return Vec::new(),
+    };
+    let mut named: Vec<(String, PathBuf)> = Vec::new();
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if !p.is_dir() {
+            continue;
+        }
+        let name = match p.file_name().and_then(|n| n.to_str()) {
+            Some(n) => n.to_string(),
+            None => continue,
+        };
+        if name.starts_with('.') {
+            continue;
+        }
+        if NEVER_CANDIDATE_DIRS.iter().any(|excl| *excl == name) {
+            continue;
+        }
+        named.push((name, p));
+    }
+    named.sort_by(|a, b| a.0.cmp(&b.0));
+    named.into_iter().map(|(_, p)| p).collect()
+}
+
+/// Internal: returns `true` iff `dir` satisfies the §6.1 sub-root
+/// candidate predicate. Note that `package.json` here checks
+/// **top-level `dependencies`** only — devDependencies do not qualify,
+/// narrower than `has_rn`.
+fn is_mobile_sub_root_candidate(dir: &Path) -> bool {
+    if dir.join("ios").is_dir() {
+        return true;
+    }
+    if dir.join("android").is_dir() {
+        return true;
+    }
+    if let Some(JsonValue::Object(map)) = read_json(&dir.join("app.json")) {
+        if map.get("expo").is_some() {
+            return true;
+        }
+    }
+    let pkg = dir.join("package.json");
+    if let Some(JsonValue::Object(map)) = read_json(&pkg) {
+        if let Some(JsonValue::Object(deps)) = map.get("dependencies") {
+            if deps.contains_key("react-native") {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Internal: `package.json` lists `react-native` in `dependencies` or
+/// `devDependencies` (`has_rn` predicate — sec 6.1 line 784).
+fn package_json_has_react_native(path: &Path) -> bool {
+    let Some(JsonValue::Object(map)) = read_json(path) else {
+        return false;
+    };
+    for key in ["dependencies", "devDependencies"] {
+        if let Some(JsonValue::Object(deps)) = map.get(key) {
+            if deps.contains_key("react-native") {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn read_json(path: &Path) -> Option<JsonValue> {
+    let text = std::fs::read_to_string(path).ok()?;
+    serde_json::from_str(&text).ok()
+}
+
+/// Internal: convert a `&Path` to a forward-slash relative string for
+/// prefix checks. Both `\\` and `/` are normalised so `is_mobile_path`
+/// behaves identically on Windows and POSIX.
+fn normalize_path_str(path: &Path) -> String {
+    let raw = path.to_string_lossy().to_string();
+    let s = raw.replace('\\', "/");
+    s.trim_start_matches("./").trim_start_matches('/').to_string()
+}
+
+/// Internal: `path_str` is `<needle>` itself or has `<needle>/` as a
+/// directory-prefix. Avoids matching `iosx/...` against `ios/`.
+fn has_dir_prefix(path_str: &str, needle: &str) -> bool {
+    if path_str == needle {
+        return true;
+    }
+    let with_sep = format!("{needle}/");
+    path_str.starts_with(&with_sep)
+}
+
+#[cfg(test)]
+mod tests {
+    //! § B `MobileSurface` unit tests — canonical specification of the
+    //! §6.1 surface-detection contract. Per plan sec B (lines 1334-1413)
+    //! these are the **only** place the predicates are pinned in tests;
+    //! new surface invariants are added as new rows, not new tests.
+
+    use super::*;
+    use std::fs;
+    use tempfile::TempDir;
+
+    /// Convenience: write `contents` to `<root>/<rel>`, creating parents.
+    fn write_file(root: &Path, rel: &str, contents: &str) {
+        let p = root.join(rel);
+        if let Some(parent) = p.parent() {
+            fs::create_dir_all(parent).expect("create parent dir");
+        }
+        fs::write(&p, contents).expect("write file");
+    }
+
+    /// Convenience: create the directory `<root>/<rel>`.
+    fn mkdirs(root: &Path, rel: &str) {
+        fs::create_dir_all(root.join(rel)).expect("create dir");
+    }
+
+    /// One row of the §B table. `name` matches the §6.1 / §B fixture-row
+    /// label; `setup` writes the synthetic repo shape into a `TempDir`;
+    /// `expected` is the **full** `MobileSurface` predicate set the row
+    /// pins (sec B requirement that every row assert the **full** field
+    /// set, not just the field under test).
+    struct Row {
+        name: &'static str,
+        setup: fn(&Path),
+        cli_mobile_root: Option<&'static str>,
+        // Expected predicates; `mobile_root` and `detected_candidates`
+        // are checked separately via assert_mobile_root / assert_advisory.
+        has_ios_target: bool,
+        has_android_target: bool,
+        has_rn: bool,
+        has_expo_managed: bool,
+        has_expo_bare: bool,
+        mobile_root: Option<&'static str>,
+        advisory_candidates: Vec<&'static str>,
+    }
+
+    fn run_row(row: &Row) -> MobileSurface {
+        let tmp = TempDir::new().expect("tempdir");
+        let root = tmp.path();
+        (row.setup)(root);
+        let cli = row.cli_mobile_root.map(Path::new);
+        let surface = detect_mobile_surface(root, cli);
+
+        assert_eq!(
+            surface.has_ios_target, row.has_ios_target,
+            "{}: has_ios_target",
+            row.name
+        );
+        assert_eq!(
+            surface.has_android_target, row.has_android_target,
+            "{}: has_android_target",
+            row.name
+        );
+        assert_eq!(surface.has_rn, row.has_rn, "{}: has_rn", row.name);
+        assert_eq!(
+            surface.has_expo_managed, row.has_expo_managed,
+            "{}: has_expo_managed",
+            row.name
+        );
+        assert_eq!(
+            surface.has_expo_bare, row.has_expo_bare,
+            "{}: has_expo_bare",
+            row.name
+        );
+
+        match row.mobile_root {
+            Some(expected) => {
+                let actual = surface
+                    .mobile_root
+                    .as_ref()
+                    .map(|p| p.to_string_lossy().replace('\\', "/"))
+                    .unwrap_or_default();
+                assert_eq!(actual, expected, "{}: mobile_root", row.name);
+            }
+            None => assert!(
+                surface.mobile_root.is_none(),
+                "{}: expected mobile_root None, got {:?}",
+                row.name,
+                surface.mobile_root
+            ),
+        }
+
+        let actual_candidates: Vec<String> = surface
+            .detected_candidates
+            .iter()
+            .map(|p| p.to_string_lossy().replace('\\', "/"))
+            .collect();
+        let expected_candidates: Vec<String> = row
+            .advisory_candidates
+            .iter()
+            .map(|s| (*s).to_string())
+            .collect();
+        assert_eq!(
+            actual_candidates, expected_candidates,
+            "{}: advisory candidates",
+            row.name
+        );
+
+        surface
+    }
+
+    fn rows() -> Vec<Row> {
+        vec![
+            // Row 1: bare Cargo-only repo — Rust crate, nothing mobile.
+            Row {
+                name: "bare_cargo_no_mobile_surface",
+                setup: |root| {
+                    write_file(
+                        root,
+                        "Cargo.toml",
+                        "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n",
+                    );
+                    write_file(root, "src/lib.rs", "pub fn hello() {}\n");
+                },
+                cli_mobile_root: None,
+                has_ios_target: false,
+                has_android_target: false,
+                has_rn: false,
+                has_expo_managed: false,
+                has_expo_bare: false,
+                mobile_root: None,
+                advisory_candidates: vec![],
+            },
+            // Row 2: web React — react but NOT react-native. has_rn must
+            // stay false (sec 6.1 line 786).
+            Row {
+                name: "web_react_is_not_react_native",
+                setup: |root| {
+                    write_file(
+                        root,
+                        "package.json",
+                        r#"{
+                          "name": "web",
+                          "dependencies": {
+                            "react": "18.2.0",
+                            "react-dom": "18.2.0"
+                          }
+                        }"#,
+                    );
+                },
+                cli_mobile_root: None,
+                has_ios_target: false,
+                has_android_target: false,
+                has_rn: false,
+                has_expo_managed: false,
+                has_expo_bare: false,
+                mobile_root: None,
+                advisory_candidates: vec![],
+            },
+            // Row 3: RN-bare — react-native dep + ios/ + android/.
+            Row {
+                name: "rn_bare_with_native_dirs",
+                setup: |root| {
+                    write_file(
+                        root,
+                        "package.json",
+                        r#"{
+                          "name": "rnbare",
+                          "dependencies": {
+                            "react": "18.2.0",
+                            "react-native": "0.74.0"
+                          }
+                        }"#,
+                    );
+                    mkdirs(root, "ios");
+                    mkdirs(root, "android");
+                },
+                cli_mobile_root: None,
+                has_ios_target: true,
+                has_android_target: true,
+                has_rn: true,
+                has_expo_managed: false,
+                // No `app.json` in this fixture, so neither expo
+                // flavour fires per the sec 6.1 definitions (both
+                // require an `expo` block in `app.json`).
+                has_expo_bare: false,
+                mobile_root: None,
+                advisory_candidates: vec![],
+            },
+            // Row 4: Expo-managed both-platforms — R2 hardening row.
+            // app.json declares both expo.ios.bundleIdentifier and
+            // expo.android.package; NO ios/ or android/ dirs. Exercises
+            // the OR clause that catches the §B-pinned regression where
+            // has_android_target silently devolves to "android/ exists".
+            Row {
+                name: "expo_managed_both_platforms_via_app_json",
+                setup: |root| {
+                    write_file(
+                        root,
+                        "package.json",
+                        r#"{
+                          "name": "expoapp",
+                          "dependencies": {
+                            "react": "18.2.0",
+                            "react-native": "0.74.0",
+                            "expo": "51.0.0"
+                          }
+                        }"#,
+                    );
+                    write_file(
+                        root,
+                        "app.json",
+                        r#"{
+                          "expo": {
+                            "name": "expoapp",
+                            "ios": { "bundleIdentifier": "com.example.app" },
+                            "android": { "package": "com.example.app" }
+                          }
+                        }"#,
+                    );
+                },
+                cli_mobile_root: None,
+                has_ios_target: true,
+                has_android_target: true,
+                has_rn: true,
+                has_expo_managed: true,
+                has_expo_bare: false,
+                mobile_root: None,
+                advisory_candidates: vec![],
+            },
+            // Row 5: Expo-bare — app.json with expo block AND ios/
+            // checked in.
+            Row {
+                name: "expo_bare_with_checked_in_ios",
+                setup: |root| {
+                    write_file(
+                        root,
+                        "package.json",
+                        r#"{
+                          "name": "expobare",
+                          "dependencies": {
+                            "react": "18.2.0",
+                            "react-native": "0.74.0",
+                            "expo": "51.0.0"
+                          }
+                        }"#,
+                    );
+                    write_file(
+                        root,
+                        "app.json",
+                        r#"{ "expo": { "name": "expobare" } }"#,
+                    );
+                    mkdirs(root, "ios");
+                },
+                cli_mobile_root: None,
+                has_ios_target: true,
+                has_android_target: false,
+                has_rn: true,
+                has_expo_managed: false,
+                has_expo_bare: true,
+                mobile_root: None,
+                advisory_candidates: vec![],
+            },
+            // Row 6: Capacitor / Cordova hybrid — native targets but no
+            // react-native dep. Rules requiring has_rn (HLT-048,
+            // HLT-051) must be silent. Sec B explicitly: "No
+            // conformance fixture for this case is added in this PR".
+            Row {
+                name: "capacitor_cordova_no_react_native",
+                setup: |root| {
+                    write_file(
+                        root,
+                        "package.json",
+                        r#"{
+                          "name": "capapp",
+                          "dependencies": {
+                            "@capacitor/core": "5.0.0",
+                            "@capacitor/ios": "5.0.0",
+                            "@capacitor/android": "5.0.0"
+                          }
+                        }"#,
+                    );
+                    mkdirs(root, "ios");
+                    mkdirs(root, "android");
+                },
+                cli_mobile_root: None,
+                has_ios_target: true,
+                has_android_target: true,
+                has_rn: false,
+                has_expo_managed: false,
+                has_expo_bare: false,
+                mobile_root: None,
+                advisory_candidates: vec![],
+            },
+            // Row 7: Monorepo apps/mobile auto-detect — exactly one
+            // candidate per sec 6.1 + §B
+            // monorepo_with_apps_mobile_sub_root_auto_detected.
+            // apps/web has no mobile shape; apps/mobile has package.json
+            // listing react-native AND ios/ + android/ dirs. Asserts
+            // is_mobile_path classification flips on the sub-root.
+            Row {
+                name: "monorepo_apps_mobile_auto_detected",
+                setup: |root| {
+                    // Non-mobile sibling.
+                    write_file(
+                        root,
+                        "apps/web/package.json",
+                        r#"{ "name": "web", "dependencies": { "react": "18.2.0" } }"#,
+                    );
+                    // Mobile sub-root.
+                    write_file(
+                        root,
+                        "apps/mobile/package.json",
+                        r#"{
+                          "name": "mobile",
+                          "dependencies": {
+                            "react": "18.2.0",
+                            "react-native": "0.74.0"
+                          }
+                        }"#,
+                    );
+                    mkdirs(root, "apps/mobile/ios");
+                    mkdirs(root, "apps/mobile/android");
+                    // Exclusion-list noise that must not become a candidate.
+                    mkdirs(root, "node_modules");
+                    mkdirs(root, "target");
+                    mkdirs(root, ".git");
+                },
+                cli_mobile_root: None,
+                has_ios_target: true,
+                has_android_target: true,
+                has_rn: true,
+                has_expo_managed: false,
+                // No `app.json` in the sub-root — Expo predicates stay
+                // false; the bare RN dir layout is the load-bearing
+                // signal here.
+                has_expo_bare: false,
+                mobile_root: Some("apps/mobile"),
+                advisory_candidates: vec![],
+            },
+            // Row 8: Monorepo two-candidate fallback — apps/mobile AND
+            // packages/mobile-rn-bridge both qualify by the candidate
+            // predicate (each lists react-native in dependencies). Auto-
+            // detect finds two candidates → falls back to repo root,
+            // emits advisory naming both. Asserts mobile_root == None,
+            // has_ios_target/has_rn false at repo root, and advisory
+            // captured both candidates (sec B
+            // monorepo_no_sub_root_configured_falls_back_to_root).
+            Row {
+                name: "monorepo_two_candidates_fallback_emits_advisory",
+                setup: |root| {
+                    write_file(
+                        root,
+                        "apps/mobile/package.json",
+                        r#"{
+                          "name": "mobile",
+                          "dependencies": {
+                            "react-native": "0.74.0"
+                          }
+                        }"#,
+                    );
+                    write_file(
+                        root,
+                        "packages/mobile-rn-bridge/package.json",
+                        r#"{
+                          "name": "mobile-rn-bridge",
+                          "dependencies": {
+                            "react-native": "0.74.0"
+                          }
+                        }"#,
+                    );
+                },
+                cli_mobile_root: None,
+                has_ios_target: false,
+                has_android_target: false,
+                has_rn: false,
+                has_expo_managed: false,
+                has_expo_bare: false,
+                mobile_root: None,
+                advisory_candidates: vec!["apps/mobile", "packages/mobile-rn-bridge"],
+            },
+        ]
+    }
+
+    #[test]
+    fn surface_detection_table_driven() {
+        // Sec B: this is the **only** place the surface predicates are
+        // pinned in tests. Adding a new surface invariant means adding a
+        // row above, not adding a new `#[test]` function.
+        let rows = rows();
+        assert!(
+            rows.len() >= 8,
+            "sec B requires >= 8 rows; got {}",
+            rows.len()
+        );
+        for row in &rows {
+            run_row(row);
+        }
+    }
+
+    #[test]
+    fn monorepo_auto_detect_sub_root_classifies_is_mobile_path() {
+        // Concrete pin for §B
+        // monorepo_with_apps_mobile_sub_root_auto_detected: when the
+        // auto-detect step lands `mobile_root = Some("apps/mobile")`,
+        // `is_mobile_path("apps/mobile/src/x.ts")` is true and
+        // `is_mobile_path("apps/web/src/y.ts")` is false. Lives
+        // outside the `surface_detection_table_driven` row body because
+        // the table asserts the field set, not `is_mobile_path`
+        // behaviour (which is a method on the resolved surface).
+        let tmp = TempDir::new().unwrap();
+        let root = tmp.path();
+        write_file(
+            root,
+            "apps/web/package.json",
+            r#"{ "name": "web", "dependencies": { "react": "18.2.0" } }"#,
+        );
+        write_file(
+            root,
+            "apps/mobile/package.json",
+            r#"{ "name": "mobile", "dependencies": { "react-native": "0.74.0" } }"#,
+        );
+        mkdirs(root, "apps/mobile/ios");
+        mkdirs(root, "apps/mobile/android");
+
+        let surface = detect_mobile_surface(root, None);
+        assert_eq!(
+            surface.mobile_root.as_ref().map(|p| p.to_string_lossy().replace('\\', "/")),
+            Some("apps/mobile".to_string()),
+            "auto-detect should resolve to apps/mobile"
+        );
+        assert!(surface.is_mobile_path(Path::new("apps/mobile/src/x.ts")));
+        assert!(surface.is_mobile_path(Path::new("apps/mobile/ios/Podfile")));
+        assert!(!surface.is_mobile_path(Path::new("apps/web/src/y.ts")));
+        // Bare sub-root file: package.json at <root>/apps/mobile/package.json
+        // must NOT classify as a mobile path (sec 6.1 lines 745-755).
+        assert!(!surface.is_mobile_path(Path::new("apps/mobile/package.json")));
+        assert!(!surface.is_mobile_path(Path::new("apps/mobile/.env")));
+    }
+
+    #[test]
+    fn cli_mobile_root_bypasses_auto_detect() {
+        // Sec 6.1 resolution step 1: explicit CLI flag wins outright,
+        // even when auto-detect would have picked nothing (or something
+        // else).
+        let tmp = TempDir::new().unwrap();
+        let root = tmp.path();
+        write_file(
+            root,
+            "custom/path/package.json",
+            r#"{ "dependencies": { "react-native": "0.74.0" } }"#,
+        );
+        mkdirs(root, "custom/path/ios");
+
+        let surface = detect_mobile_surface(root, Some(Path::new("custom/path")));
+        assert_eq!(
+            surface.mobile_root.as_ref().map(|p| p.to_string_lossy().replace('\\', "/")),
+            Some("custom/path".to_string())
+        );
+        assert!(surface.has_ios_target);
+        assert!(surface.has_rn);
+        assert!(surface.detected_candidates.is_empty());
+    }
+
+    #[test]
+    fn is_mobile_path_repo_root_layout_classifies_ios_and_android() {
+        // Sec 6.1 lines 660-664: the base mobile-root prefixes (`ios/`
+        // and `android/`) always classify, even with `mobile_root ==
+        // None`.
+        let surface = MobileSurface::default();
+        assert!(surface.is_mobile_path(Path::new("ios/Podfile")));
+        assert!(surface.is_mobile_path(Path::new("android/build.gradle")));
+        assert!(!surface.is_mobile_path(Path::new("src/lib.rs")));
+        // Guard against `iosx/` matching `ios/` — the prefix check must
+        // be directory-aware.
+        assert!(!surface.is_mobile_path(Path::new("iosx/foo.ts")));
+        assert!(!surface.is_mobile_path(Path::new("androidthings/foo.kt")));
+    }
+}

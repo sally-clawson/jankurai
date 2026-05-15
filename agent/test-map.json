@@ -237,6 +237,10 @@
       "command": "cargo test -p jankurai --lib bundled_profile_contract",
       "purpose": "verify the React Native bare (TypeScript) init profile manifest matches BUNDLED_PROFILE_IDS, resolves through resolve_profile, and declares mergePolicy for every non-keep-existing generated path; owned by @neverhuman (Jankurai maintainer handle)"
     },
+    "crates/jankurai/src/audit/language_rules/mobile_common.rs": {
+      "command": "cargo test -p jankurai --lib audit::language_rules::mobile_common",
+      "purpose": "verify the MobileSurface struct + detect_mobile_surface + is_mobile_path + 3-step monorepo sub-root resolution (CLI override, project-config omitted v1, auto-detect) match the sec 6.1 surface-detection contract via the sec B table-driven test (>=8 rows: bare-Cargo, web-React, RN-bare, Expo-managed both-platforms, Expo-bare, Capacitor, monorepo-auto-detect, monorepo-two-candidates fallback advisory); owned by @neverhuman (Jankurai maintainer handle)"
+    },
     "contracts/": {
       "command": "just score",
       "purpose": "verify contract source guidance remains audit-visible"
