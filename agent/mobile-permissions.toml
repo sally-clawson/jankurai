@@ -1,0 +1,10 @@
+# Mobile permissions allowlist per docs/decisions/mobile_app_support_plan.md
+# sec 6.3 (HLT-045-MOBILE-PERMISSIONS). Each [[permission]] stanza justifies a
+# manifest-declared mobile permission against the auditor's cross-check.
+# Schema: schemas/mobile-permissions.schema.json.
+#
+# Empty in v1 (Jankurai has no mobile app of its own). Adopters add entries
+# during `jankurai init` for an Expo/RN repo. See docs/profiles/expo-ts.md.
+
+schema_version = "1.0.0"
+permission = []
