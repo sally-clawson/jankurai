@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jankurai.dev/schemas/mobile-permissions.schema.json",
+  "title": "jankurai mobile permissions",
+  "description": "Schema for agent/mobile-permissions.toml per mobile_app_support_plan.md sec 6.3 (HLT-045-MOBILE-PERMISSIONS). Each [[permission]] stanza justifies a manifest-declared mobile permission against the auditor's cross-check.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "permission"],
+  "properties": {
+    "schema_version": {
+      "type": "string"
+    },
+    "permission": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["platform", "key", "owner", "reason", "proof_path", "expires"],
+        "properties": {
+          "platform": {
+            "type": "string",
+            "enum": ["ios", "android", "expo"]
+          },
+          "key": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "proof_path": {
+            "type": "string"
+          },
+          "expires": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      }
+    }
+  }
+}
