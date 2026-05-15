@@ -141,6 +141,10 @@
       "command": "just score",
       "purpose": "verify machine-readable maps and policy remain scannable"
     },
+    "agent/allowlist-justifications.md": {
+      "command": "cargo test -p jankurai bundled_profile_contract",
+      "purpose": "verify the mobile allowlist-justifications bootstrap stub stays declared in expo-ts and rn-bare-ts profile generatedPaths (R6-1) so first-allowlist proof_path anchors resolve per mobile_app_support_plan.md sec 5 / sec 6.8; owned by @neverhuman (Jankurai maintainer handle)"
+    },
     "agent/coverage-sources.toml": {
       "command": "cargo test -p jankurai --test coverage_audit_smoke && just score",
       "purpose": "verify coverage evidence source routing and score import"
