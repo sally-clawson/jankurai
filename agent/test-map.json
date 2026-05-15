@@ -173,6 +173,14 @@
       "command": "just check",
       "purpose": "verify the React Native bad-behavior catalog stays routed and reviewed by @neverhuman"
     },
+    "docs/BAD_IOS.md": {
+      "command": "just check",
+      "purpose": "verify the iOS platform-surface bad-behavior catalog stays present and well-formed for the mobile rule family (HLT-045 iOS half, HLT-046, HLT-047 iOS surface, HLT-050 iOS half)"
+    },
+    "docs/BAD_ANDROID.md": {
+      "command": "just check",
+      "purpose": "verify the Android platform-surface bad-behavior catalog stays present and well-formed for the mobile rule family (HLT-045 Android half, HLT-047 Android surface, HLT-050 Android half)"
+    },
     "conformance/": {
       "command": "just conformance",
       "purpose": "verify seed conformance fixtures and expected decisions remain present"
