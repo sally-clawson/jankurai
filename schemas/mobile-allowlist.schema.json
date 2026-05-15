@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jankurai.dev/schemas/mobile-allowlist.schema.json",
+  "title": "jankurai mobile allowlist",
+  "description": "Path-scoped suppression list for mobile hard-block findings (HLT-044 and HLT-047 in v1). See docs/decisions/mobile_app_support_plan.md sec 6.8 + sec 7. R6-8: HLT-047 entries' path_glob must NOT contain '**' (only exact-path or directory-prefix globs are permitted); a violating entry fires under mode: allowlist-malformed.",
+  "type": "object",
+  "required": ["schema_version", "entry"],
+  "properties": {
+    "schema_version": { "type": "string" },
+    "entry": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "rule_id",
+          "path_glob",
+          "owner",
+          "reason",
+          "proof_path",
+          "expires"
+        ],
+        "properties": {
+          "rule_id": {
+            "type": "string",
+            "enum": [
+              "HLT-044-MOBILE-SECRETS",
+              "HLT-047-MOBILE-STORAGE"
+            ]
+          },
+          "path_glob": { "type": "string" },
+          "owner": { "type": "string" },
+          "reason": { "type": "string" },
+          "proof_path": { "type": "string" },
+          "expires": { "type": "string", "format": "date" }
+        },
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "rule_id": { "const": "HLT-047-MOBILE-STORAGE" }
+              },
+              "required": ["rule_id"]
+            },
+            "then": {
+              "properties": {
+                "path_glob": {
+                  "type": "string",
+                  "not": { "pattern": "\\*\\*" }
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "additionalProperties": false
+}

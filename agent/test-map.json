@@ -201,9 +201,21 @@
       "command": "cargo test -p jankurai && npm --workspace @jankurai/ux-qa run build",
       "purpose": "verify schema-carrying Rust and TypeScript reports still compile"
     },
+    "schemas/bundle-size-baseline.schema.json": {
+      "command": "cargo test -p jankurai --test schema_contracts bundle_size_baseline",
+      "purpose": "verify the HLT-049 mobile bundle-size baseline schema (sec 6.5) parses, exposes the documented $id, and round-trips its required-field/platform-enum/total_bytes-minimum/additionalProperties contract; owned by @neverhuman (Jankurai maintainer handle)"
+    },
     "schemas/coverage-*.schema.json": {
       "command": "cargo test -p jankurai --test schema_contracts",
       "purpose": "verify coverage evidence schemas and fixtures"
+    },
+    "schemas/mobile-allowlist.schema.json": {
+      "command": "cargo test -p jankurai --test schema_contracts mobile_allowlist_schema_parses_and_fixture_validates",
+      "purpose": "verify mobile-allowlist schema (HLT-044/HLT-047 path-scoped suppression) including the R6-8 conditional path_glob constraint that forbids '**' on HLT-047 entries; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "schemas/mobile-permissions.schema.json": {
+      "command": "cargo test -p jankurai --test schema_contracts mobile_permissions_schema_parses_and_fixture_validates",
+      "purpose": "verify the mobile-permissions schema parses, $id matches, and well-formed mobile-permissions.toml validates; owned by @neverhuman (Jankurai maintainer handle)"
     },
     "contracts/": {
       "command": "just score",
