@@ -5,6 +5,7 @@ pub mod common;
 pub mod docker;
 pub mod git;
 pub mod gittools;
+pub mod mobile_common;
 pub mod python;
 pub mod release;
 pub mod rust;
