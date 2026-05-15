@@ -45,6 +45,7 @@
     "docs/BAD_IOS.md": "@neverhuman",
     "docs/BAD_ANDROID.md": "@neverhuman",
     "docs/profiles/rn-bare-ts.md": "@neverhuman",
+    "docs/profiles/expo-ts.md": "@neverhuman",
     "docs/tuiwright.md": "standard",
     "conformance/": "standard",
     "schemas/": "standard",
