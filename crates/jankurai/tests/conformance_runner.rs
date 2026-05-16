@@ -26,8 +26,8 @@ fn conformance_runner_observes_expected_fixture_decisions() {
     let report = build_report(&args).expect("build conformance report");
     validation::validate_serializable(&root, ArtifactSchema::ConformanceResults, &report)
         .expect("conformance report validates");
-    assert_eq!(report.fixture_count, 10);
-    assert_eq!(report.pass_count, 10);
+    assert_eq!(report.fixture_count, 14);
+    assert_eq!(report.pass_count, 14);
     assert_eq!(report.fail_count, 0);
     assert!(report.results.iter().any(|result| {
         result.fixture_id == "hl3-pass-minimal"
