@@ -2,6 +2,7 @@ use jankurai::validation::{self, ArtifactSchema};
 use serde_json::json;
 use std::env;
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -158,6 +159,7 @@ fn commit_initial_state(repo: &Path) {
         .success());
 }
 
+#[cfg(unix)]
 fn make_gh_stub(repo: &Path) -> (PathBuf, PathBuf) {
     let bin_dir = repo.join("bin");
     fs::create_dir_all(&bin_dir).unwrap();
@@ -174,6 +176,7 @@ fn make_gh_stub(repo: &Path) -> (PathBuf, PathBuf) {
     (bin_dir, log_path)
 }
 
+#[cfg(unix)]
 fn make_failing_gh_stub(repo: &Path) -> (PathBuf, PathBuf) {
     let bin_dir = repo.join("bin");
     fs::create_dir_all(&bin_dir).unwrap();
@@ -284,6 +287,7 @@ fn real_apply_mutates_worktree_and_proves_without_git_commit() {
     assert!(md.contains("real apply mutates the working tree"));
 }
 
+#[cfg(unix)]
 #[test]
 fn real_apply_can_commit_and_create_draft_pr() {
     let repo = tempdir().unwrap();
@@ -592,6 +596,7 @@ fn real_apply_rolls_back_repair_branch_when_proof_fails() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn real_apply_records_failed_github_pr_receipt_when_gh_fails() {
     let repo = tempdir().unwrap();
