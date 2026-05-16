@@ -1,22 +1,32 @@
+#[cfg(unix)]
 use std::env;
+#[cfg(unix)]
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
+#[cfg(unix)]
 use std::path::PathBuf;
+#[cfg(unix)]
 use std::process::Command;
 
+#[cfg(unix)]
 use jankurai::validation::{self, ArtifactSchema};
+#[cfg(unix)]
 use tempfile::tempdir;
 
+#[cfg(unix)]
 fn binary_path() -> PathBuf {
     PathBuf::from(env!("CARGO_BIN_EXE_jankurai"))
 }
 
+#[cfg(unix)]
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("..")
         .join("..")
 }
 
+#[cfg(unix)]
 fn write_policy(repo: &std::path::Path) {
     fs::create_dir_all(repo.join("agent")).unwrap();
     fs::write(
@@ -34,6 +44,7 @@ fail_lane_on = "high"
     .unwrap();
 }
 
+#[cfg(unix)]
 #[test]
 fn required_tool_failure_exits_nonzero_and_records_real_exit_code() {
     let repo = tempdir().unwrap();

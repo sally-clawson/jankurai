@@ -138,6 +138,7 @@ fn prompt_verifier_skips_refutation_rows_blockquotes_and_dotted_refs() {
     assert_eq!(report["claims_review"], 0);
 }
 
+#[cfg(unix)]
 #[test]
 fn prompt_verifier_rejects_repo_local_symlink_escape_as_claim_invalid() {
     use std::os::unix::fs::symlink;
