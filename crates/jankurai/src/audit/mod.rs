@@ -23,9 +23,11 @@ pub mod repo_rot;
 pub mod rule_analyzer;
 pub mod rules;
 pub mod scan;
+pub mod secret_patterns;
 pub mod security_artifact;
 pub mod ux_artifact;
 pub mod web_security;
+pub mod xpath;
 pub mod zyal;
 
 use crate::model::*;
