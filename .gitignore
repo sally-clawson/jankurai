@@ -27,3 +27,7 @@ agent/repo-score.md
 target/
 dist/
 build/
+
+# Claude Code scratch and worktrees
+.claude/scratch/
+.claude/worktrees/

@@ -1,0 +1,29 @@
+{
+  "skill_name": "epic-quality-pass",
+  "evals": [
+    {
+      "id": 0,
+      "name": "trust-safety-with-plan",
+      "prompt": "Quality pass on epic PickleMatch-6h9, please.",
+      "expected_output": "Markdown report following the SKILL.md template. Source plan should resolve to plans/trust-safety.md (referenced explicitly in the epic description). Faithfulness section should run against that plan. Per-bead scores with penalty breakdowns for each child bead.",
+      "files": [],
+      "assertions": []
+    },
+    {
+      "id": 1,
+      "name": "architectural-cleanup-no-plan",
+      "prompt": "Quality pass on epic PickleMatch-0d6, please.",
+      "expected_output": "Markdown report. Source plan inference should fail honestly (this is an audit-finding epic with no traditional plan doc). Faithfulness should be capped at 60 with the 'tried these sources' transparency block. Per-bead scoring should still run.",
+      "files": [],
+      "assertions": []
+    },
+    {
+      "id": 2,
+      "name": "large-cleanup-many-beads",
+      "prompt": "Quality pass on epic PickleMatch-ble, please.",
+      "expected_output": "Markdown report. Source plan resolves to plans/_pass-3-beads-draft.md. Should handle many child beads (>10). Most beads are P3 visual/copy items so most should score high — rubric should not over-penalize small-scope beads.",
+      "files": [],
+      "assertions": []
+    }
+  ]
+}
