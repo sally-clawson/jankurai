@@ -8,6 +8,8 @@
     "docs/": "standard",
     "Cargo.toml": "tools",
     "src/": "workspace",
-    "db/": "standard"
+    "src/lib.rs": "workspace",
+    "db/": "standard",
+    "db/migrations/0001_init.sql": "standard"
   }
 }

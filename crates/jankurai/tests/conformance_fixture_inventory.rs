@@ -14,7 +14,7 @@ fn conformance_fixture_inventory_matches_paper_seed_suite() {
         .unwrap()
         .filter(|entry| entry.as_ref().unwrap().path().is_dir())
         .count();
-    assert_eq!(fixture_count, 10);
+    assert_eq!(fixture_count, 14);
 
     for name in [
         "hl3-pass-minimal",
@@ -27,6 +27,10 @@ fn conformance_fixture_inventory_matches_paper_seed_suite() {
         "input-boundary-xss-fail",
         "overbroad-agency-fail",
         "rendered-ux-gap-fail",
+        "mobile-hl3-pass-minimal",
+        "mobile-monorepo-hl3-pass-minimal",
+        "rust-only-no-mobile-findings",
+        "web-react-no-mobile-findings",
     ] {
         assert!(fixtures.join(name).exists(), "missing fixture {name}");
         assert!(
@@ -46,5 +50,5 @@ fn conformance_fixture_inventory_matches_paper_seed_suite() {
                 .is_some_and(|ext| ext == "json")
         })
         .count();
-    assert_eq!(expected_json_count, 12);
+    assert_eq!(expected_json_count, 16);
 }

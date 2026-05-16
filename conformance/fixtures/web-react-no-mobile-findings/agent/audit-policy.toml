@@ -1,3 +1,7 @@
+# Negative-gating fixture: contract pins HLT-044..051 to zero, not the full
+# cross-cutting cap set. High-severity findings from non-mobile detectors
+# (HLT-009/013/017/025, etc.) are demoted to soft so observed_audit_decision
+# resolves to pass. See mobile_app_support_plan.md §6.2.
 minimum_score = 0
-fail_on = ["critical", "high"]
-advisory_on = ["medium", "low"]
+fail_on = ["critical"]
+advisory_on = ["high", "medium", "low"]

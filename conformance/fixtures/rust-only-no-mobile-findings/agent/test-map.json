@@ -29,7 +29,15 @@
       "command": "cargo check -p fixture",
       "purpose": "fixture fast lane"
     },
+    "src/lib.rs": {
+      "command": "cargo check -p fixture",
+      "purpose": "fixture fast lane"
+    },
     "db/": {
+      "command": "cargo check -p fixture",
+      "purpose": "fixture fast lane"
+    },
+    "db/migrations/0001_init.sql": {
       "command": "cargo check -p fixture",
       "purpose": "fixture fast lane"
     }

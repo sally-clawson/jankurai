@@ -37,7 +37,27 @@
       "command": "cargo check -p fixture",
       "purpose": "fixture fast lane"
     },
+    "apps/mobile/package.json": {
+      "command": "cargo check -p fixture",
+      "purpose": "fixture fast lane"
+    },
+    "apps/mobile/src/index.ts": {
+      "command": "cargo check -p fixture",
+      "purpose": "fixture fast lane"
+    },
+    "apps/mobile/ios/Info.plist": {
+      "command": "cargo check -p fixture",
+      "purpose": "fixture fast lane"
+    },
+    "apps/mobile/android/AndroidManifest.xml": {
+      "command": "cargo check -p fixture",
+      "purpose": "fixture fast lane"
+    },
     "apps/web/": {
+      "command": "cargo check -p fixture",
+      "purpose": "fixture fast lane"
+    },
+    "apps/web/package.json": {
       "command": "cargo check -p fixture",
       "purpose": "fixture fast lane"
     }

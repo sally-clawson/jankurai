@@ -32,6 +32,10 @@
     "src/": {
       "command": "cargo check -p fixture",
       "purpose": "fixture fast lane"
+    },
+    "src/App.tsx": {
+      "command": "cargo check -p fixture",
+      "purpose": "fixture fast lane"
     }
   }
 }

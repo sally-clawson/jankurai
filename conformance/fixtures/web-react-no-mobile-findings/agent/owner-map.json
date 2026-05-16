@@ -8,6 +8,7 @@
     "docs/": "standard",
     "package.json": "workspace",
     "tsconfig.json": "workspace",
-    "src/": "workspace"
+    "src/": "workspace",
+    "src/App.tsx": "workspace"
   }
 }
