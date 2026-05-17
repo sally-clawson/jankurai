@@ -40,7 +40,7 @@ pub struct Finding {
     pub evidence: Vec<String>,
     pub check_id: String,
     pub hardness: String,
-    pub confidence: f64,
+    pub confidence: String,
     pub evidence_kind: String,
     pub rerun_command: String,
     pub fingerprint: String,

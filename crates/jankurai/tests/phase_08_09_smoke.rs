@@ -163,7 +163,7 @@ fn repair_plan_command_writes_packets() {
             "evidence": ["policy bypass language"],
             "check_id": "demo",
             "hardness": "hard",
-            "confidence": 0.9,
+            "confidence": "high",
             "evidence_kind": "text",
             "rerun_command": "just security",
             "fingerprint": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",

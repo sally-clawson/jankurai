@@ -110,7 +110,7 @@ fn changed_finding() -> Finding {
         evidence: vec!["evidence".into()],
         check_id: "CHK-TEST".into(),
         hardness: "soft".into(),
-        confidence: 0.5,
+        confidence: "low".into(),
         evidence_kind: "text".into(),
         rerun_command: "cargo test".into(),
         fingerprint: "sha256:changed".into(),

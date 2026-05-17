@@ -1796,7 +1796,7 @@ fn release_proof_finding(
         evidence,
         check_id: "proof-evidence".into(),
         hardness: "hard".into(),
-        confidence: 1.0,
+        confidence: "high".into(),
         evidence_kind: evidence_kind.into(),
         rerun_command: "jankurai prove".into(),
         fingerprint: "sha256:pending".into(),

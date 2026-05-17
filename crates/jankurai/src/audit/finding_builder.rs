@@ -62,7 +62,7 @@ impl<'a> FindingBuilder<'a> {
             evidence,
             check_id: format!("{rule}:{category}"),
             hardness: hardness_for_severity(severity).into(),
-            confidence: confidence_for_severity(severity),
+            confidence: confidence_for_severity(severity).into(),
             evidence_kind: evidence_kind.into(),
             rerun_command: rerun_command_for_lane(lane.as_deref()).into(),
             fingerprint,
@@ -137,9 +137,9 @@ impl<'a> FindingBuilder<'a> {
         let fingerprint = finding_fingerprint(rule.id, rule.category, path, problem, &evidence);
 
         let confidence = match rule.confidence_policy {
-            rules::ConfidencePolicy::High => 0.95,
-            rules::ConfidencePolicy::Medium => 0.88,
-            rules::ConfidencePolicy::Low => 0.62,
+            rules::ConfidencePolicy::High => "high",
+            rules::ConfidencePolicy::Medium => "medium",
+            rules::ConfidencePolicy::Low => "low",
         };
 
         self.findings.push(Finding {
@@ -151,7 +151,7 @@ impl<'a> FindingBuilder<'a> {
             evidence,
             check_id: format!("{}:{}", rule.id, rule.category),
             hardness: hardness_for_severity(rule.severity).into(),
-            confidence,
+            confidence: confidence.into(),
             evidence_kind: rule.evidence_kind.into(),
             rerun_command: rerun_command
                 .unwrap_or_else(|| rerun_command_for_lane(Some(rule.lane)))
@@ -201,12 +201,35 @@ pub fn hardness_for_severity(severity: &str) -> &'static str {
     }
 }
 
-pub fn confidence_for_severity(severity: &str) -> f64 {
+pub fn confidence_for_severity(severity: &str) -> &'static str {
+    match severity {
+        "critical" | "high" => "high",
+        "medium" => "medium",
+        _ => "low",
+    }
+}
+
+// Coverage findings have their own schema (coverage-audit.schema.json) that keeps
+// confidence as a numeric 0..1 value. This helper preserves the legacy float
+// mapping for that schema and must not be used for repo-score `Finding` records.
+pub fn coverage_confidence_for_severity(severity: &str) -> f64 {
     match severity {
         "critical" => 0.95,
         "high" => 0.88,
         "medium" => 0.76,
         _ => 0.62,
+    }
+}
+
+// Bucket a coverage finding's numeric confidence into the `Finding` schema's
+// string enum {"high","medium","low"} when surfacing it as a repo-score finding.
+pub fn confidence_label_for_value(value: f64) -> &'static str {
+    if value >= 0.85 {
+        "high"
+    } else if value >= 0.7 {
+        "medium"
+    } else {
+        "low"
     }
 }
 

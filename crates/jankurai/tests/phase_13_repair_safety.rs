@@ -225,7 +225,7 @@ fn write_report(
             "evidence": ["phase 13 fixture"],
             "check_id": rule_id,
             "hardness": "hard",
-            "confidence": 0.9,
+            "confidence": "high",
             "evidence_kind": "fixture",
             "rerun_command": rerun_command,
             "fingerprint": format!("sha256:{rule_id}"),

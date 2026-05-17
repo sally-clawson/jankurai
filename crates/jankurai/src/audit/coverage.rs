@@ -1,5 +1,6 @@
 use super::finding_builder::{
-    confidence_for_severity, finding_fingerprint, hardness_for_severity, rerun_command_for_lane,
+    confidence_label_for_value, coverage_confidence_for_severity, finding_fingerprint,
+    hardness_for_severity, rerun_command_for_lane,
 };
 use super::rules;
 use crate::model::{CoverageEvidenceSummary, Finding};
@@ -894,7 +895,7 @@ fn missing_artifact_finding(
     CoverageFinding {
         rule_id: primary_rule(source, "HLT-008-FALSE-GREEN-RISK"),
         severity: severity.into(),
-        confidence: confidence_for_severity(severity),
+        confidence: coverage_confidence_for_severity(severity),
         source_id: source.id.clone(),
         kind: source.kind.as_str().into(),
         artifact: artifact.into(),
@@ -929,7 +930,7 @@ fn parser_error_findings(
     vec![CoverageFinding {
         rule_id: primary_rule(source, "HLT-008-FALSE-GREEN-RISK"),
         severity: severity.into(),
-        confidence: confidence_for_severity(severity),
+        confidence: coverage_confidence_for_severity(severity),
         source_id: source.id.clone(),
         kind: source.kind.as_str().into(),
         artifact: artifact.into(),
@@ -1193,7 +1194,7 @@ fn analyze_hadolint(
             CoverageFinding {
                 rule_id: primary_rule(source, "HLT-032-DOCKER-BAD-BEHAVIOR"),
                 severity: severity.into(),
-                confidence: confidence_for_severity(severity),
+                confidence: coverage_confidence_for_severity(severity),
                 source_id: source.id.clone(),
                 kind: source.kind.as_str().into(),
                 artifact: artifact.into(),
@@ -1275,7 +1276,7 @@ fn normalize_imported_findings(
                 confidence: object
                     .get("confidence")
                     .and_then(Value::as_f64)
-                    .unwrap_or_else(|| confidence_for_severity(&severity)),
+                    .unwrap_or_else(|| coverage_confidence_for_severity(&severity)),
                 source_id: source.id.clone(),
                 kind: source.kind.as_str().into(),
                 artifact: artifact.into(),
@@ -1916,7 +1917,10 @@ fn coverage_finding_to_score_finding(finding: &CoverageFinding) -> Finding {
         evidence: finding.evidence.clone(),
         check_id: format!("{rule_id}:coverage-evidence"),
         hardness: hardness_for_severity(severity).into(),
-        confidence: finding.confidence.max(confidence_for_severity(severity)),
+        confidence: confidence_label_for_value(
+            finding.confidence.max(coverage_confidence_for_severity(severity)),
+        )
+        .into(),
         evidence_kind: evidence_kind.into(),
         rerun_command: if lane == "coverage-audit" {
             "cargo run -p jankurai -- coverage audit . --config agent/coverage-sources.toml --json target/jankurai/coverage/coverage-audit.json --md target/jankurai/coverage/coverage-audit.md".into()

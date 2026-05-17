@@ -130,7 +130,36 @@ pub fn build_verify_report(repo: &Path) -> Result<RuleVerifyReport> {
         .map(|rule| rule.id.to_string())
         .collect();
     let references = collect_rule_references(repo)?;
-    let pseudo_rule_ids = ["HLT-000-SCORE-DIMENSION"];
+    // `pseudo_rule_ids` carries rule ids that are referenced by docs, paper data,
+    // standard files, or scaffolding but are not (yet) entries in
+    // `crate::audit::rules::all()`. Two flavors:
+    //   * HLT-000-SCORE-DIMENSION is the permanent pseudo-rule used as the
+    //     default fallback rule_id everywhere a finding has no specific rule
+    //     (see finding_builder.rs:41, report/{sarif,junit,issues}.rs).
+    //   * HLT-044..HLT-051 (and their *-DRIFT / *-GAP / *-MISSING-LABEL
+    //     variants) are the mobile rule slugs reserved by
+    //     docs/decisions/mobile_app_support_plan.md. The empty catalog files at
+    //     crates/jankurai/src/audit/language_rules/mobile_{android,expo,ios,rn,common}.rs
+    //     state that the entries land per-rule in sub-commits 4b–4i; until
+    //     then the standard, native standard, profile docs, agent/mobile-permissions.toml,
+    //     and bad-fixture docs already cite these ids and would otherwise
+    //     fail rules verify. Trim this list as each rule ships its registry entry.
+    let pseudo_rule_ids = [
+        "HLT-000-SCORE-DIMENSION",
+        "HLT-044-MOBILE-SECRETS",
+        "HLT-045-MOBILE-PERMISSIONS",
+        "HLT-045-MOBILE-PERMISSIONS-DRIFT",
+        "HLT-046-MOBILE-PRIVACY-MANIFEST",
+        "HLT-046-MOBILE-PRIVACY-MANIFEST-GAP",
+        "HLT-047-MOBILE-STORAGE",
+        "HLT-048-MOBILE-CERT-PINNING-GAP",
+        "HLT-048-MOBILE-NATIVE-ARCH",
+        "HLT-049-MOBILE-BUNDLE-REGRESSION",
+        "HLT-049-MOBILE-BUNDLE-SIZE",
+        "HLT-050-MOBILE-DEEPLINK-TRUST",
+        "HLT-051-MOBILE-A11Y",
+        "HLT-051-MOBILE-A11Y-MISSING-LABEL",
+    ];
     let unknown_references: Vec<RuleReference> = references
         .iter()
         .filter(|reference| {
