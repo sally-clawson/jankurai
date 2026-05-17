@@ -133,6 +133,10 @@
       "command": "cargo run -p jankurai -- adapters verify",
       "purpose": "verify thin IDE adapter pointers"
     },
+    ".beads/": {
+      "command": "bd stats",
+      "purpose": "verify the beads database is importable and the issue inventory is accessible"
+    },
     ".agents/": {
       "command": "cargo run -p jankurai -- adapters verify",
       "purpose": "verify thin agent adapter pointers"

@@ -201,7 +201,7 @@ Apply these criteria strictly:
 
 | Severity | Definition | Examples |
 |----------|-----------|----------|
-| **PASS** | All acceptance criteria met, code addresses full scope | Everything looks good | <!-- jankurai:allow docs-prose HLT-027-HUMAN-REVIEW-EVIDENCE-GAP — severity rubric table for the validator agent; the row documents the PASS criterion definition rather than asserting a specific review outcome. Receipts (CI logs, validation:PASS labels, bead metadata) are produced separately by the validator's report step (see "Produce the Report" below). Scope is .claude/ agent docs (non-product, see agent/boundaries.toml). -->
+| **PASS** | All acceptance criteria met, code addresses full scope | Everything looks good | <!-- jankurai:allow HLT-027-HUMAN-REVIEW-EVIDENCE-GAP reason=severity-rubric-table-row-documents-pass-criterion-definition-not-an-actual-review-outcome-receipts-produced-by-validator-report-step expires=2027-05-17 -->
 | **MINOR_ISSUES** | 80%+ of scope addressed, gaps are small and specific | Missing one field in a schema, forgot one edge case, incomplete handling of a secondary requirement, minor naming inconsistency |
 | **MAJOR_ISSUES** | <80% of scope, wrong approach, or core requirement missed | Built the wrong component, misread the bead entirely, wrong domain, core functionality absent, fundamentally incorrect architecture |
 

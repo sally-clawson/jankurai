@@ -224,6 +224,14 @@ fn collect_rule_references(repo: &Path) -> Result<Vec<RuleReference>> {
             if rel.starts_with("target/") || rel.ends_with(".pdf") {
                 continue;
             }
+            // Decision records reference historical / anti-pattern / fake /
+            // future rule IDs as part of their documentation purpose (change
+            // logs, rename trails, catalog-equality test rationale, schema
+            // enum rejection examples); these are not load-bearing references
+            // that should fail `rules verify`.
+            if rel.starts_with("docs/decisions/") {
+                continue;
+            }
             let Ok(text) = fs::read_to_string(entry.path()) else {
                 continue;
             };
