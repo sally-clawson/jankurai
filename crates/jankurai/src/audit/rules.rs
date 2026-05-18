@@ -924,6 +924,35 @@ pub const RULES: &[RuleSpec] = &[
         cap_key: Some("severe-duplication-in-product-code"),
         confidence_policy: ConfidencePolicy::High,
     },
+    // HLT-044 lands per mobile_app_support_plan.md sec 10 sub-commit 4b. Mobile
+    // secret-pattern leak detector reusing the HLT-010 matchers from
+    // `secret_patterns.rs`. Non-doubling suppression: a secret-pattern hit at
+    // `MobileSurface::is_mobile_path(p) == true` fires HLT-044 only;
+    // `is_mobile_path(p) == false` fires HLT-010 only (sec 6.1 lines 658-694).
+    RuleSpec {
+        id: "HLT-044-MOBILE-SECRETS",
+        name: "Mobile bundle or asset carries secret-like material",
+        category: "security",
+        tlr: "Security, secrets, agency",
+        lane: "security",
+        docs_url: "docs/BAD_MOBILE.md",
+        owner_hint: "@neverhuman",
+        evidence_kind: "repository-scan",
+        severity: "critical",
+        repairable: true,
+        repair_eligibility: RepairEligibility::NeverAuto,
+        repair_risk: RepairRisk::Critical,
+        repair_reason:
+            "client-side secret exposure requires human-led rotation and incident review",
+        status: RuleStatus::Stable,
+        standard_section: "Mobile Secrets",
+        // Shares HLT-010's cap_key per mobile_app_support_plan.md §3 footnote:
+        // HLT-044 reuses HLT-010 secret-pattern matchers and the score cap
+        // semantics ride along — a leak is a leak whether it surfaces via the
+        // mobile-secrets detector or the secret-sprawl scanner.
+        cap_key: Some("secret-like-content-detected"),
+        confidence_policy: ConfidencePolicy::High,
+    },
 ];
 
 pub fn all() -> &'static [RuleSpec] {

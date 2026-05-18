@@ -39,5 +39,11 @@ pub fn findings(ctx: &AuditContext) -> Vec<LanguageFinding> {
     out.extend(gittools::findings(ctx));
     out.extend(release::findings(ctx));
     out.extend(comments::findings(ctx));
+    // Mobile rule family lives behind `MobileSurface` gates per
+    // `docs/decisions/mobile_app_support_plan.md` sec 6.1. Each module's
+    // `findings()` short-circuits when the surface predicate (`has_rn`
+    // / `has_ios_target` / `has_android_target`) is false, so non-mobile
+    // repos pay only the surface-detection cost.
+    out.extend(mobile_common::findings(ctx));
     out
 }

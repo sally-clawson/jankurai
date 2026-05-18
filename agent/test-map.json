@@ -213,6 +213,10 @@
       "command": "cargo test -p jankurai --test conformance_smoke",
       "purpose": "verify the §6.2 mobile-monorepo-hl3-pass-minimal fixture (apps/mobile/ react-native + apps/mobile/ios/ + apps/mobile/android/) asserts the §6.1 MobileSurface sub-root auto-detect works without --mobile-root and emits zero HLT-044..HLT-051 findings; owned by @neverhuman (Jankurai maintainer handle)"
     },
+    "conformance/fixtures/mobile-secrets-fail/": {
+      "command": "cargo test -p jankurai --test mobile_bad_behavior",
+      "purpose": "verify the §6.2 mobile-secrets-fail fixture (RN-bare layout with a secret-pattern literal in src/screens/) emits exactly one HLT-044-MOBILE-SECRETS finding and zero HLT-010-SECRET-SPRAWL findings per the sec 6.1 non-doubling contract; owned by @neverhuman (Jankurai maintainer handle)"
+    },
     "conformance/fixtures/rust-only-no-mobile-findings/": {
       "command": "cargo test -p jankurai --test conformance_smoke",
       "purpose": "verify the §6.2 rust-only-no-mobile-findings negative-gating fixture (Rust + Postgres, no package.json, no ios/, no android/, no app.json) catches the regression where a mobile detector keys on Cargo.toml instead of consulting MobileSurface; owned by @neverhuman (Jankurai maintainer handle)"
@@ -228,6 +232,10 @@
     "conformance/expected/mobile-monorepo-hl3-pass-minimal.repo-score.json": {
       "command": "cargo test -p jankurai --test conformance_smoke",
       "purpose": "verify the §6.2 mobile-monorepo-hl3-pass-minimal expected repo-score JSON pins the apps/mobile sub-root auto-detect contract (no --mobile-root flag) and zero-HLT-044..HLT-051; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/expected/mobile-secrets-fail.repo-score.json": {
+      "command": "cargo test -p jankurai --test conformance_runner",
+      "purpose": "verify the §6.2 mobile-secrets-fail expected repo-score JSON locks the primary_rule_id=HLT-044-MOBILE-SECRETS + block audit decision per the sec 6.1 non-doubling contract; owned by @neverhuman (Jankurai maintainer handle)"
     },
     "conformance/expected/rust-only-no-mobile-findings.repo-score.json": {
       "command": "cargo test -p jankurai --test conformance_smoke",
@@ -372,6 +380,10 @@
     "crates/jankurai/tests/language_bad_behavior.rs": {
       "command": "cargo test -p jankurai --test language_bad_behavior",
       "purpose": "verify the language bad-behavior fixtures, catalog docs, and fixed-executable false-positive suppression"
+    },
+    "crates/jankurai/tests/mobile_bad_behavior.rs": {
+      "command": "cargo test -p jankurai --test mobile_bad_behavior",
+      "purpose": "verify the HLT-044 mobile-secrets detector + the §6.6 §C non-doubling 3-part contract, evidence redaction, near-miss allowlist behavior, and mobile_platform field per mobile_app_support_plan.md sec 10 sub-commit 4b; owned by @neverhuman (Jankurai maintainer handle)"
     },
     "crates/jankurai/tests/web_security_and_repo_rot.rs": {
       "command": "cargo test -p jankurai --test web_security_and_repo_rot",
