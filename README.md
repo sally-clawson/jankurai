@@ -359,6 +359,14 @@ Jankurai's tool adoption catalog ([`agent/tool-adoption.toml`](agent/tool-adopti
 | `web-security-bad-behavior` | auto | Vite exposure, client secret, browser token storage, and credentialed wildcard CORS checks |
 | `repo-rot-bad-behavior` | advisory | Active-source old, backup, copy, archive, and hard-disabled-code checks |
 
+### Mobile Coverage Profiles
+
+Non-normative reference profiles for mobile audit. Selecting one at `jankurai init` time scaffolds the mobile control files, baselines, and proof lanes that the mobile rule family (`HLT-044`–`HLT-051`) expects. Profile is intent; audit-time gating is empirical (file presence) — see `docs/decisions/mobile_app_support_plan.md` §5 and §6.1.
+
+| Coverage | Profile docs |
+| --- | --- |
+| TypeScript-on-React-Native mobile coverage | [`expo-ts`](docs/profiles/expo-ts.md) (Expo managed), [`rn-bare-ts`](docs/profiles/rn-bare-ts.md) (React Native bare) |
+
 ### Copy-code redundancy audit
 
 - Full scan: `cargo run -p jankurai -- copy-code .`
