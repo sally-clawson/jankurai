@@ -285,6 +285,17 @@ pub const CAP_SPECS: &[CapSpec] = &[
         rule_id: Some("HLT-042-CI-LOCAL-PARITY"),
         hardness: "hard",
     },
+    // HLT-047-MOBILE-STORAGE storage-key classification cap per
+    // docs/decisions/mobile_app_support_plan.md §7.1. Distinct from
+    // HLT-010 / HLT-044 secret-pattern caps because storage-key names
+    // are a separate signal class (key naming convention) from
+    // raw secret-pattern matches.
+    CapSpec {
+        key: "mobile-storage-key-sensitive",
+        max_score: 70,
+        rule_id: Some("HLT-047-MOBILE-STORAGE"),
+        hardness: "hard",
+    },
 ];
 
 pub const CAPS: &[(&str, i32)] = &[
@@ -334,6 +345,7 @@ pub const CAPS: &[(&str, i32)] = &[
     ("repo-rot-bad-behavior", 88),
     ("comment-hygiene-dangerous-residue", 72),
     ("ci-local-parity", 70),
+    ("mobile-storage-key-sensitive", 70),
 ];
 
 pub fn caps_applied(ctx: &AuditContext, has_destructive_migration_sql: bool) -> Vec<String> {

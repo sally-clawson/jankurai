@@ -45,6 +45,12 @@ pub fn findings(ctx: &AuditContext) -> Vec<LanguageFinding> {
     // / `has_ios_target` / `has_android_target`) is false, so non-mobile
     // repos pay only the surface-detection cost.
     out.extend(mobile_common::findings(ctx));
+    // HLT-047-MOBILE-STORAGE storage-key detector per bead jk-369.9
+    // (mobile_app_support_plan.md §7.1). Lives in `mobile_common` as a
+    // sibling to the HLT-044 detector — both share the `MobileSurface`
+    // gate but distinct catalog entries so the `storage_findings` /
+    // `storage_catalog` pair is registered independently here.
+    out.extend(mobile_common::storage_findings(ctx));
     // HLT-045-MOBILE-PERMISSIONS three-surface engine per bead jk-369.7
     // (mobile_app_support_plan.md sec 6.3 + sec 10 sub-commit 4c). All three
     // halves return the canonical `HLT-045-MOBILE-PERMISSIONS` rule_id and

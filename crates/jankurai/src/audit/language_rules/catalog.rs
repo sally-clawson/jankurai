@@ -106,6 +106,10 @@ pub fn all() -> &'static [LanguageRule] {
         rules.extend_from_slice(crate::audit::language_rules::release::catalog());
         rules.extend_from_slice(crate::audit::language_rules::comments::catalog());
         rules.extend_from_slice(crate::audit::language_rules::mobile_common::catalog());
+        // HLT-047 per bead jk-369.9 ships in `mobile_common::storage_catalog()`
+        // (storage-key detector — sibling to HLT-044 mobile-secrets but
+        // distinct catalog entry per §7.1).
+        rules.extend_from_slice(crate::audit::language_rules::mobile_common::storage_catalog());
         // HLT-045 per bead jk-369.7 ships across three module halves; each
         // catalog entry references the canonical `HLT-045-MOBILE-PERMISSIONS`
         // hlt_rule_id (NOT split IDs). mobile_ios::catalog() additionally

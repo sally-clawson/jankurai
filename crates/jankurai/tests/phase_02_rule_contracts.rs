@@ -212,10 +212,17 @@ fn confidence_policy_is_consistent_with_severity() {
 
 #[test]
 fn rule_count_matches_expected() {
-    assert_eq!(rules::all().len(), 47, "Expected exactly 47 stable rules");
+    // HLT-047-MOBILE-STORAGE landed in sub-commit 4a (jk-369.9) per
+    // docs/decisions/mobile_app_support_plan.md sec 7.1; combined with
+    // HLT-044/HLT-045/HLT-046/HLT-048 already merged on the build branch
+    // the canonical mobile family brings the rule total to 48.
+    assert_eq!(rules::all().len(), 48, "Expected exactly 48 stable rules");
 }
 
 #[test]
 fn cap_count_matches_expected() {
-    assert_eq!(caps::CAP_SPECS.len(), 46, "Expected exactly 46 caps");
+    // HLT-047-MOBILE-STORAGE adds the `mobile-storage-key-sensitive` cap
+    // per docs/decisions/mobile_app_support_plan.md sec 7.1; bumps count
+    // to 47.
+    assert_eq!(caps::CAP_SPECS.len(), 47, "Expected exactly 47 caps");
 }
