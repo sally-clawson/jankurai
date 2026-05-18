@@ -404,32 +404,53 @@ fn has_dir_prefix(path_str: &str, needle: &str) -> bool {
 // own source).
 
 const HLT_044_RULE_ID: &str = "HLT-044-MOBILE-SECRETS";
+const HLT_049_RULE_ID: &str = "HLT-049-MOBILE-BUNDLE-SIZE";
 
-const MOBILE_SECRETS_RULES: &[LanguageRule] = &[LanguageRule {
-    id: "mobile.secrets.bundle-credential",
-    language: Language::Rust,
-    hlt_rule_id: HLT_044_RULE_ID,
-    severity: "critical",
-    category: "security",
-    lane: "fast",
-    confidence: ConfidencePolicy::High,
-    // Matcher is descriptive only — the detector body in `findings()` runs a
-    // bespoke scan against the `secret_patterns` table, the Matcher enum is
-    // too coarse to encode the full HLT-010 pattern family. Catalog tests
-    // (`mobile_catalog_entries_reference_stable_hlt_rules`) only require the
-    // entry to exist with the canonical `hlt_rule_id`.
-    matcher: Matcher::NoActiveDetectors,
-    proof_window: ProofWindow::None,
-    problem: "mobile bundle or asset carries secret-like material",
-    fix: "remove the credential, rotate the secret, and replace it with a config reference or test fixture that cannot be used as a live credential",
-}];
+const MOBILE_COMMON_RULES: &[LanguageRule] = &[
+    LanguageRule {
+        id: "mobile.secrets.bundle-credential",
+        language: Language::Rust,
+        hlt_rule_id: HLT_044_RULE_ID,
+        severity: "critical",
+        category: "security",
+        lane: "fast",
+        confidence: ConfidencePolicy::High,
+        // Matcher is descriptive only — the detector body in `findings()` runs
+        // a bespoke scan against the `secret_patterns` table, the Matcher enum
+        // is too coarse to encode the full HLT-010 pattern family. Catalog
+        // tests (`mobile_catalog_entries_reference_stable_hlt_rules`) only
+        // require the entry to exist with the canonical `hlt_rule_id`.
+        matcher: Matcher::NoActiveDetectors,
+        proof_window: ProofWindow::None,
+        problem: "mobile bundle or asset carries secret-like material",
+        fix: "remove the credential, rotate the secret, and replace it with a config reference or test fixture that cannot be used as a live credential",
+    },
+    LanguageRule {
+        id: "mobile.bundle-size.regression",
+        language: Language::Rust,
+        hlt_rule_id: HLT_049_RULE_ID,
+        severity: "medium",
+        category: "mobile-perf",
+        lane: "mobile-bundle",
+        confidence: ConfidencePolicy::High,
+        // Matcher is descriptive — HLT-049 is a static-file comparison rule
+        // (`agent/baselines/main.bundle-size.<platform>.json` vs the
+        // current-measurement file). The Matcher enum cannot encode JSON
+        // numeric inequality; the real scan lives in
+        // `hlt049_bundle_size_findings()`.
+        matcher: Matcher::NoActiveDetectors,
+        proof_window: ProofWindow::None,
+        problem: "mobile bundle size exceeds the recorded baseline",
+        fix: "investigate the modules that grew (top_modules in the captured-bundle JSON), trim or split heavy dependencies, or — once reviewed — ratchet the baseline to the new size",
+    },
+];
 
-/// HLT-044-MOBILE-SECRETS catalog entry. Single-element slice — the
-/// `LanguageRule` matcher field is descriptive (`NoActiveDetectors`); the
-/// real scan lives in `findings()` because the secret-pattern family is
-/// richer than the `Matcher` enum encodes.
+/// `mobile_common.rs` catalog entries. Per sec 10.1 the union of
+/// `hlt_rule_id` across every `mobile_*.rs::catalog()` slice equals
+/// `REGISTERED_MOBILE_IDS` exactly; the integration test
+/// `mobile_catalog_entries_reference_stable_hlt_rules` pins that contract.
 pub fn catalog() -> &'static [LanguageRule] {
-    MOBILE_SECRETS_RULES
+    MOBILE_COMMON_RULES
 }
 
 /// HLT-044-MOBILE-SECRETS detector entrypoint.
@@ -557,6 +578,12 @@ pub fn findings(ctx: &AuditContext) -> Vec<LanguageFinding> {
         hlt044_emitted,
         hlt044_suppressed,
     ));
+    // HLT-049-MOBILE-BUNDLE-SIZE per sec 6.5. Independent gate from the
+    // HLT-044 detector body above; HLT-049 uses its own required-field
+    // (`has_rn` AND matching baseline's `not_applicable == false`) and
+    // skip-silent behavior, so it does not piggy-back on the HLT-044
+    // surface-gate short-circuit at the top of this function.
+    out.extend(hlt049_bundle_size_findings(&ctx.root, &surface));
     out
 }
 
@@ -1105,6 +1132,155 @@ fn current_iso_date() -> String {
 /// (`has_rn OR has_ios_target OR has_android_target`).
 pub(crate) fn mobile_surface_satisfies_hlt044_gate(surface: &MobileSurface) -> bool {
     surface.has_rn || surface.has_ios_target || surface.has_android_target
+}
+
+// ---- HLT-049-MOBILE-BUNDLE-SIZE detector ----------------------------------
+//
+// Per `docs/decisions/mobile_app_support_plan.md` sec 6.5. Per-platform
+// bundle-size regression detector. Static-file comparison: load the stored
+// baseline at `agent/baselines/main.bundle-size.<platform>.json` and the
+// current-measurement file at the default location
+// `agent/baselines/current.bundle-size.<platform>.json` (the
+// `--current-bundle-size` CLI flag override lands in sub-commit 4.7b).
+//
+// **Skip-silent semantics** per sec 6.5 lines 1195-1198 and 1251-1265:
+//   - If either file is absent → skip silently for that platform.
+//   - If either file has `not_applicable: true` → skip silently for that
+//     platform.
+//   - Otherwise emit one `LanguageFinding` per platform where
+//     `current.total_bytes > baseline.total_bytes` (strict inequality —
+//     the boundary case `current == baseline` does **not** fire, per
+//     sec 6.6 lines 1478-1485).
+//
+// **Required-field gate** per sec 6.1 (the §6.1 surface table line 801):
+// `has_rn` AND the matching baseline's `not_applicable` is `false`. The
+// `has_rn` check is applied at the detector entrypoint; the
+// `not_applicable` check is applied per platform after loading the
+// baseline.
+
+/// Per-platform bundle-size baseline / current-measurement file shape.
+/// Mirrors `schemas/bundle-size-baseline.schema.json`; the full schema
+/// is validated separately by `schema_contracts.rs`. This struct only
+/// pulls the fields HLT-049 needs.
+#[derive(Debug, Clone, serde::Deserialize)]
+struct BundleSizeArtifact {
+    /// `platform` is required by the schema (sec 6.5 line 1243); the
+    /// detector dispatches by file path (`current.bundle-size.<P>.json`)
+    /// rather than by this field, but presence-and-type validation via
+    /// deserialization gives an early skip-silent return on a malformed
+    /// file.
+    #[allow(dead_code)]
+    platform: String,
+    captured_at: String,
+    total_bytes: u64,
+    #[serde(default)]
+    not_applicable: bool,
+}
+
+/// HLT-049 platform set. Per sec 6.5 line 1243, the schema enum is
+/// `"ios" | "android"`. Both platforms are evaluated independently; the
+/// aggregate finding for a repo with both regressing is two separate
+/// findings, not one `"cross"` finding (sec 6.6 lines 1632-1636).
+const HLT_049_PLATFORMS: &[&str] = &["android", "ios"];
+
+/// HLT-049 detector body. Runs once per audit. Per-platform skip-silent
+/// semantics are isolated inside this function so a missing iOS baseline
+/// does not interfere with an Android regression emission (or vice
+/// versa).
+fn hlt049_bundle_size_findings(root: &Path, surface: &MobileSurface) -> Vec<LanguageFinding> {
+    // Required-field gate per sec 6.1 + sec 6.5: `has_rn` is the surface
+    // half. The `not_applicable: false` check happens per platform below.
+    if !surface.has_rn {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for platform in HLT_049_PLATFORMS {
+        let baseline_rel = format!("agent/baselines/main.bundle-size.{platform}.json");
+        let current_rel = format!("agent/baselines/current.bundle-size.{platform}.json");
+        let baseline_path = root.join(&baseline_rel);
+        let current_path = root.join(&current_rel);
+
+        // Sec 6.5 absent-baseline → skip silently for the platform.
+        let Some(baseline) = read_bundle_size_artifact(&baseline_path) else {
+            continue;
+        };
+        // Sec 6.1 required-field: baseline's `not_applicable` must be
+        // false. Sec 6.5 line 1248: `not_applicable == true` skips
+        // comparison and emits no finding regardless of measured size.
+        if baseline.not_applicable {
+            continue;
+        }
+        // Sec 6.5 absent-current → skip silently for the platform.
+        let Some(current) = read_bundle_size_artifact(&current_path) else {
+            continue;
+        };
+        // Sec 6.5: a current-measurement file with `not_applicable: true`
+        // also skips silently (symmetric to the baseline rule). The §6.6
+        // delta-test row 2 pins this branch indirectly: the
+        // `not_applicable` flag short-circuits regardless of which side
+        // carries it.
+        if current.not_applicable {
+            continue;
+        }
+        // Strict-inequality regression check per sec 6.5 line 1198 and
+        // sec 6.6 lines 1478-1485 (the safe boundary case
+        // `current == baseline` does NOT fire).
+        if current.total_bytes <= baseline.total_bytes {
+            continue;
+        }
+
+        let delta = current
+            .total_bytes
+            .saturating_sub(baseline.total_bytes);
+        let evidence = vec![
+            format!("platform: {platform}"),
+            format!("baseline_total_bytes: {}", baseline.total_bytes),
+            format!("current_total_bytes: {}", current.total_bytes),
+            format!("delta_bytes: {delta}"),
+            format!("baseline_captured_at: {}", baseline.captured_at),
+            format!("current_captured_at: {}", current.captured_at),
+            format!("baseline_path: {baseline_rel}"),
+            format!("current_path: {current_rel}"),
+            format!("mobile_platform: {platform}"),
+        ];
+        let problem = format!(
+            "mobile bundle size for {platform} exceeds the recorded baseline ({} > {} bytes)",
+            current.total_bytes, baseline.total_bytes
+        );
+        let reason = format!(
+            "current bundle size for {platform} is {} bytes ({} bytes over the baseline of {} bytes); review the contributing modules and either trim or ratchet the baseline",
+            current.total_bytes, delta, baseline.total_bytes
+        );
+        out.push(LanguageFinding::new(
+            HLT_049_RULE_ID,
+            "bundle-size",
+            current_rel.clone(),
+            None,
+            problem.clone(),
+            problem,
+            reason,
+            "investigate the modules that grew (top_modules in the captured-bundle JSON), trim or split heavy dependencies, or — once reviewed — ratchet the baseline to the new size",
+            evidence,
+        ));
+    }
+    out
+}
+
+/// Load a bundle-size artifact (baseline or current-measurement) from
+/// disk. Returns `None` when the file is absent OR cannot be parsed (the
+/// `additionalProperties: false` schema constraint is enforced at audit
+/// time by `validation::validate_value`; this loader is intentionally
+/// lenient so a malformed file degrades to skip-silent rather than
+/// panicking the audit run).
+fn read_bundle_size_artifact(path: &Path) -> Option<BundleSizeArtifact> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let value: serde_json::Value = serde_json::from_str(&text).ok()?;
+    // Strict-ish shape check: require `platform`, `total_bytes`,
+    // `captured_at`, and `not_applicable` to be present and of the right
+    // primitive kind. Missing fields → None (skip-silent), matching the
+    // §6.5 absent-file contract.
+    let artifact: BundleSizeArtifact = serde_json::from_value(value).ok()?;
+    Some(artifact)
 }
 
 /// Path-eligibility filter shared between HLT-044 (this module) and the

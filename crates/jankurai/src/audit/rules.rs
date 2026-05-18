@@ -953,6 +953,33 @@ pub const RULES: &[RuleSpec] = &[
         cap_key: Some("secret-like-content-detected"),
         confidence_policy: ConfidencePolicy::High,
     },
+    // HLT-049 lands per mobile_app_support_plan.md sec 10 sub-commit 4g. Per-
+    // platform bundle-size regression detector. Skip-silent semantics per sec
+    // 6.5: if either the baseline or current-measurement file is absent or
+    // either side has `not_applicable: true`, the detector emits nothing.
+    // Required-field gate per sec 6.1: `has_rn` AND the matching baseline's
+    // `not_applicable` is `false`. Lane routing: `mobile-bundle` (NOT
+    // `mobile-fast`) per sec 6.5 separation rationale.
+    RuleSpec {
+        id: "HLT-049-MOBILE-BUNDLE-SIZE",
+        name: "Mobile bundle-size regression vs baseline",
+        category: "mobile-perf",
+        tlr: "Performance, mobile bundle weight",
+        lane: "mobile-bundle",
+        docs_url: "docs/BAD_MOBILE.md",
+        owner_hint: "@neverhuman",
+        evidence_kind: "repository-scan",
+        severity: "medium",
+        repairable: true,
+        repair_eligibility: RepairEligibility::AgentAssisted,
+        repair_risk: RepairRisk::Medium,
+        repair_reason:
+            "bundle-size regressions are advisory soft-block findings; remediation requires investigating new dependencies or asset growth and either narrowing or ratcheting the baseline after review",
+        status: RuleStatus::Stable,
+        standard_section: "Mobile Bundle Size",
+        cap_key: None,
+        confidence_policy: ConfidencePolicy::High,
+    },
 ];
 
 pub fn all() -> &'static [RuleSpec] {

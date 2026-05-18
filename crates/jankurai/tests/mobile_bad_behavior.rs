@@ -23,7 +23,8 @@ use tempfile::tempdir;
 /// against `mobile_*.rs::catalog()` does not pollute the library's
 /// public API surface for a test-only constant (sec 10.1 lines
 /// 3249-3266).
-pub const REGISTERED_MOBILE_IDS: &[&str] = &["HLT-044-MOBILE-SECRETS"];
+pub const REGISTERED_MOBILE_IDS: &[&str] =
+    &["HLT-044-MOBILE-SECRETS", "HLT-049-MOBILE-BUNDLE-SIZE"];
 
 fn write(path: &Path, text: &str) {
     if let Some(parent) = path.parent() {
@@ -878,4 +879,250 @@ fn hlt044_allowlist_absent_file_emits_no_findings() {
         governance.is_empty(),
         "expected zero allowlist governance findings when file is absent, got {governance:?}"
     );
+}
+
+// ---- HLT-049-MOBILE-BUNDLE-SIZE tests (sec 6.5 + sec 6.6 §C) ---------------
+//
+// HLT-049 is a static-file regression detector that loads
+// `agent/baselines/main.bundle-size.<platform>.json` and
+// `agent/baselines/current.bundle-size.<platform>.json` and emits a finding
+// when `current.total_bytes > baseline.total_bytes` (strict inequality, sec
+// 6.5 line 1198). Skip-silent behavior per sec 6.5 lines 1195-1198 and
+// 1251-1265: absent baseline, absent current, baseline `not_applicable:
+// true`, or current `not_applicable: true` all skip the platform silently.
+// Required-field per sec 6.1 line 801: `has_rn` AND matching baseline's
+// `not_applicable` is `false`.
+//
+// The tests below isolate each platform's behavior by writing a single
+// platform's baseline/current pair and leaving the other platform absent
+// (which itself exercises the "absent baseline → silent skip" branch on
+// the unused platform).
+
+/// Write a baseline bundle-size JSON at the canonical path for a
+/// platform. `total_bytes` and `not_applicable` are the two fields the
+/// detector's regression-vs-skip behavior depends on.
+fn write_bundle_size_baseline(repo: &Path, platform: &str, total_bytes: u64, not_applicable: bool) {
+    let body = serde_json::json!({
+        "schema_version": "1.0.0",
+        "platform": platform,
+        "captured_at": "2026-05-15T16:20:05Z",
+        "total_bytes": total_bytes,
+        "top_modules": [],
+        "not_applicable": not_applicable,
+    });
+    write(
+        &repo.join(format!("agent/baselines/main.bundle-size.{platform}.json")),
+        &serde_json::to_string_pretty(&body).unwrap(),
+    );
+}
+
+/// Write a current-measurement bundle-size JSON at the default detector
+/// lookup path (sec 6.5 line 1123). The `--current-bundle-size` CLI flag
+/// override is wired in jk-369.13 (sub-commit 4.7b); these tests pin the
+/// default-path branch.
+fn write_bundle_size_current(repo: &Path, platform: &str, total_bytes: u64, not_applicable: bool) {
+    let body = serde_json::json!({
+        "schema_version": "1.0.0",
+        "platform": platform,
+        "captured_at": "2026-05-17T10:00:00Z",
+        "total_bytes": total_bytes,
+        "top_modules": [],
+        "not_applicable": not_applicable,
+    });
+    write(
+        &repo.join(format!("agent/baselines/current.bundle-size.{platform}.json")),
+        &serde_json::to_string_pretty(&body).unwrap(),
+    );
+}
+
+#[test]
+fn hlt049_mobile_bundle_size_risky_fixtures_emit_hlt049_findings_ios() {
+    // §C `mobile_<rule>_risky_fixtures_emit_<HLT>_findings` row for HLT-049,
+    // iOS half (sec 6.6 lines 1655-1657: "iOS baseline regressing, Android
+    // baseline `not_applicable: true`, asserts `\"ios\"`"). The test plants
+    // a single-platform fixture: only the iOS baseline+current pair carries
+    // a real regression; the Android baseline is absent (skip-silent on
+    // that side per sec 6.5 absent-baseline rule), so the audit emits
+    // exactly one HLT-049 finding and the platform-routing is unambiguous.
+    let repo = tempdir().unwrap();
+    rn_bare_layout(repo.path());
+    write_bundle_size_baseline(repo.path(), "ios", 1_000_000, /* not_applicable */ false);
+    write_bundle_size_current(repo.path(), "ios", 1_500_000, /* not_applicable */ false);
+
+    let findings = findings_for(repo.path(), "HLT-049-MOBILE-BUNDLE-SIZE");
+    assert!(
+        !findings.is_empty(),
+        "expected >= 1 HLT-049 finding for regressing iOS bundle, got {findings:?}"
+    );
+    // Every HLT-049 finding in this fixture is the iOS one (the Android
+    // baseline is absent → skip-silent on that platform).
+    for finding in &findings {
+        assert!(
+            finding.evidence.iter().any(|line| line == "platform: ios"),
+            "every HLT-049 finding here must be iOS-platform; got {:?}",
+            finding.evidence
+        );
+        assert!(
+            finding
+                .evidence
+                .iter()
+                .any(|line| line == "baseline_total_bytes: 1000000"),
+            "evidence must carry baseline_total_bytes for reviewer-readable diff: {:?}",
+            finding.evidence
+        );
+        assert!(
+            finding
+                .evidence
+                .iter()
+                .any(|line| line == "current_total_bytes: 1500000"),
+            "evidence must carry current_total_bytes for reviewer-readable diff: {:?}",
+            finding.evidence
+        );
+    }
+}
+
+#[test]
+fn hlt049_mobile_bundle_size_risky_fixtures_emit_hlt049_findings_android() {
+    // §C `mobile_<rule>_risky_fixtures_emit_<HLT>_findings` row for HLT-049,
+    // Android half (sec 6.6 lines 1655-1657 mirror case). Same shape as the
+    // iOS sub-case, swapped platform — Android baseline+current pair
+    // regresses, iOS baseline absent → skip-silent on iOS side.
+    let repo = tempdir().unwrap();
+    rn_bare_layout(repo.path());
+    write_bundle_size_baseline(repo.path(), "android", 2_000_000, /* not_applicable */ false);
+    write_bundle_size_current(repo.path(), "android", 2_500_000, /* not_applicable */ false);
+
+    let findings = findings_for(repo.path(), "HLT-049-MOBILE-BUNDLE-SIZE");
+    assert!(
+        !findings.is_empty(),
+        "expected >= 1 HLT-049 finding for regressing Android bundle, got {findings:?}"
+    );
+    for finding in &findings {
+        assert!(
+            finding.evidence.iter().any(|line| line == "platform: android"),
+            "every HLT-049 finding here must be Android-platform; got {:?}",
+            finding.evidence
+        );
+        assert!(
+            finding
+                .evidence
+                .iter()
+                .any(|line| line == "delta_bytes: 500000"),
+            "evidence must carry the delta_bytes for reviewer-readable diff: {:?}",
+            finding.evidence
+        );
+    }
+}
+
+#[test]
+fn hlt049_mobile_bundle_size_safe_variant_with_near_miss_emits_no_hlt049_findings() {
+    // §C `mobile_<rule>_safe_variant_with_near_miss_emits_no_<HLT>_findings`
+    // row for HLT-049 per sec 6.6 lines 1478-1485. Pins **strict inequality**
+    // (`>` not `>=`) via two boundary sub-cases run in one test:
+    //
+    //   (a) `current.total_bytes == baseline.total_bytes` — the exact-equal
+    //       boundary. The §6.6 docstring calls this the load-bearing
+    //       near-miss: a measurement well below baseline doesn't exercise
+    //       the `>` vs `>=` distinction.
+    //   (b) `current.total_bytes == baseline.total_bytes - 1` — one byte
+    //       under. Anchors the strict-inequality direction (if a regression
+    //       broadens the predicate to `>=`, sub-case (a) catches it; if it
+    //       inverts to `<`, sub-case (b) catches it).
+    //
+    // Each sub-case runs in its own tempdir so finding-count assertions are
+    // unambiguous (zero, on a single-platform fixture).
+
+    // Sub-case (a): exact-equal boundary.
+    {
+        let repo = tempdir().unwrap();
+        rn_bare_layout(repo.path());
+        write_bundle_size_baseline(repo.path(), "ios", 1_000_000, false);
+        write_bundle_size_current(repo.path(), "ios", 1_000_000, false);
+        let findings = findings_for(repo.path(), "HLT-049-MOBILE-BUNDLE-SIZE");
+        assert!(
+            findings.is_empty(),
+            "(a) exact-equal boundary: expected zero HLT-049 findings (strict-inequality direction), got {findings:?}"
+        );
+    }
+
+    // Sub-case (b): one byte under baseline.
+    {
+        let repo = tempdir().unwrap();
+        rn_bare_layout(repo.path());
+        write_bundle_size_baseline(repo.path(), "ios", 1_000_000, false);
+        write_bundle_size_current(repo.path(), "ios", 999_999, false);
+        let findings = findings_for(repo.path(), "HLT-049-MOBILE-BUNDLE-SIZE");
+        assert!(
+            findings.is_empty(),
+            "(b) one-byte-under baseline: expected zero HLT-049 findings, got {findings:?}"
+        );
+    }
+}
+
+#[test]
+fn hlt049_mobile_bundle_size_findings_set_mobile_platform_ios_when_applicable() {
+    // §C `mobile_findings_set_mobile_platform_when_applicable` row for
+    // HLT-049, iOS sub-case per sec 6.6 lines 1632-1636: "iOS baseline
+    // regression ⇒ `\"ios\"`". Single-platform fixture per sec 6.6 lines
+    // 1646-1657 (independent-invocation design): only iOS baseline+current
+    // present, so the regressing finding's platform-routing is unambiguous.
+    //
+    // The optional `mobile_platform` finding field is not yet wired through
+    // the finding builder at sub-commit 4g (lands with the schema extension
+    // in commit 2 and the per-rule wiring across 4b–4i; this sub-commit
+    // ships the substantive shape via evidence labels). The substantive
+    // assertion at 4g is the `mobile_platform: ios` evidence label.
+    let repo = tempdir().unwrap();
+    rn_bare_layout(repo.path());
+    write_bundle_size_baseline(repo.path(), "ios", 1_000_000, false);
+    write_bundle_size_current(repo.path(), "ios", 1_500_000, false);
+
+    let findings = findings_for(repo.path(), "HLT-049-MOBILE-BUNDLE-SIZE");
+    let first = findings
+        .first()
+        .expect("expected one HLT-049 finding for iOS-only regressing fixture");
+    assert!(
+        first
+            .evidence
+            .iter()
+            .any(|line| line == "mobile_platform: ios"),
+        "iOS sub-case must carry `mobile_platform: ios` evidence label, got {:?}",
+        first.evidence
+    );
+    assert_eq!(
+        first.check_id, "HLT-049-MOBILE-BUNDLE-SIZE:mobile-perf",
+        "check_id should encode rule_id + category"
+    );
+    // The path on the finding points at the current-measurement file so
+    // a reviewer's editor opens the actionable artifact directly.
+    assert_eq!(first.path, "agent/baselines/current.bundle-size.ios.json");
+}
+
+#[test]
+fn hlt049_mobile_bundle_size_findings_set_mobile_platform_android_when_applicable() {
+    // §C `mobile_findings_set_mobile_platform_when_applicable` row for
+    // HLT-049, Android sub-case per sec 6.6 lines 1632-1636: "Android
+    // baseline regression ⇒ `\"android\"`". Mirror of the iOS sub-case.
+    let repo = tempdir().unwrap();
+    rn_bare_layout(repo.path());
+    write_bundle_size_baseline(repo.path(), "android", 2_000_000, false);
+    write_bundle_size_current(repo.path(), "android", 2_500_000, false);
+
+    let findings = findings_for(repo.path(), "HLT-049-MOBILE-BUNDLE-SIZE");
+    let first = findings
+        .first()
+        .expect("expected one HLT-049 finding for Android-only regressing fixture");
+    assert!(
+        first
+            .evidence
+            .iter()
+            .any(|line| line == "mobile_platform: android"),
+        "Android sub-case must carry `mobile_platform: android` evidence label, got {:?}",
+        first.evidence
+    );
+    assert_eq!(
+        first.check_id, "HLT-049-MOBILE-BUNDLE-SIZE:mobile-perf",
+        "check_id should encode rule_id + category"
+    );
+    assert_eq!(first.path, "agent/baselines/current.bundle-size.android.json");
 }

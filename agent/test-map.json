@@ -217,6 +217,14 @@
       "command": "cargo test -p jankurai --test mobile_bad_behavior",
       "purpose": "verify the §6.2 mobile-secrets-fail fixture (RN-bare layout with a secret-pattern literal in src/screens/) emits exactly one HLT-044-MOBILE-SECRETS finding and zero HLT-010-SECRET-SPRAWL findings per the sec 6.1 non-doubling contract; owned by @neverhuman (Jankurai maintainer handle)"
     },
+    "conformance/fixtures/mobile-bundle-size-ios-fail/": {
+      "command": "cargo test -p jankurai --test mobile_bad_behavior",
+      "purpose": "verify the §6.5 mobile-bundle-size-ios-fail fixture (apps/mobile/ layout with iOS-only baseline + current-measurement pair regressing per the §6.5 strict-inequality rule) emits exactly one HLT-049-MOBILE-BUNDLE-SIZE finding and skip-silents on the absent Android baseline per the §6.6 independent-invocation design; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/fixtures/mobile-bundle-size-android-fail/": {
+      "command": "cargo test -p jankurai --test mobile_bad_behavior",
+      "purpose": "verify the §6.5 mobile-bundle-size-android-fail fixture (apps/mobile/ layout with Android-only baseline + current-measurement pair regressing per the §6.5 strict-inequality rule) emits exactly one HLT-049-MOBILE-BUNDLE-SIZE finding and skip-silents on the absent iOS baseline per the §6.6 independent-invocation design; owned by @neverhuman (Jankurai maintainer handle)"
+    },
     "conformance/fixtures/rust-only-no-mobile-findings/": {
       "command": "cargo test -p jankurai --test conformance_smoke",
       "purpose": "verify the §6.2 rust-only-no-mobile-findings negative-gating fixture (Rust + Postgres, no package.json, no ios/, no android/, no app.json) catches the regression where a mobile detector keys on Cargo.toml instead of consulting MobileSurface; owned by @neverhuman (Jankurai maintainer handle)"
@@ -236,6 +244,14 @@
     "conformance/expected/mobile-secrets-fail.repo-score.json": {
       "command": "cargo test -p jankurai --test conformance_runner",
       "purpose": "verify the §6.2 mobile-secrets-fail expected repo-score JSON locks the primary_rule_id=HLT-044-MOBILE-SECRETS + block audit decision per the sec 6.1 non-doubling contract; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/expected/mobile-bundle-size-ios-fail.repo-score.json": {
+      "command": "cargo test -p jankurai --test conformance_runner",
+      "purpose": "verify the §6.5 mobile-bundle-size-ios-fail expected repo-score JSON locks the primary_rule_id=HLT-049-MOBILE-BUNDLE-SIZE plus a block audit_decision (driven by the fixture-shape governance rules that also fire on the minimal mini-repo) so the conformance run pins both that HLT-049 fires per the sec 6.5 strict-inequality regression contract and that the surrounding fail-fixture decision shape stays block/block; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/expected/mobile-bundle-size-android-fail.repo-score.json": {
+      "command": "cargo test -p jankurai --test conformance_runner",
+      "purpose": "verify the §6.5 mobile-bundle-size-android-fail expected repo-score JSON locks the primary_rule_id=HLT-049-MOBILE-BUNDLE-SIZE plus a block audit_decision (driven by the fixture-shape governance rules that also fire on the minimal mini-repo) so the conformance run pins both that HLT-049 fires per the sec 6.5 strict-inequality regression contract and that the surrounding fail-fixture decision shape stays block/block; owned by @neverhuman (Jankurai maintainer handle)"
     },
     "conformance/expected/rust-only-no-mobile-findings.repo-score.json": {
       "command": "cargo test -p jankurai --test conformance_smoke",
