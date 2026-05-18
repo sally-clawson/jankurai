@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0.0",
+  "platform": "android",
+  "captured_at": "2026-04-01T12:00:00Z",
+  "total_bytes": 12582912,
+  "top_modules": [
+    { "name": "react-native", "bytes": 3145728 },
+    { "name": "app-bundle", "bytes": 9437184 }
+  ],
+  "not_applicable": false
+}

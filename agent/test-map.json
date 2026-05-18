@@ -233,6 +233,14 @@
       "command": "cargo test -p jankurai --test conformance_runner",
       "purpose": "verify the §6.2 mobile-deeplink-trust-fail fixture (monorepo apps/mobile/ with a broken apple-app-site-association manifest that parses as JSON but omits applinks.details) emits one HLT-050-MOBILE-DEEPLINK-TRUST iOS-half finding (canonical rule_id, no split IDs) at the §3 v1 downgrade severity medium / hardness soft / confidence medium per the sec 6.7 promotion criterion for bead jk-369.15 (4.9a); owned by @neverhuman (Jankurai maintainer handle)"
     },
+    "conformance/fixtures/mobile-bundle-size-ios-fail/": {
+      "command": "cargo test -p jankurai --test mobile_bad_behavior",
+      "purpose": "verify the §6.5 mobile-bundle-size-ios-fail fixture (apps/mobile/ layout with iOS-only baseline + current-measurement pair regressing per the §6.5 strict-inequality rule) emits exactly one HLT-049-MOBILE-BUNDLE-SIZE finding and skip-silents on the absent Android baseline per the §6.6 independent-invocation design; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/fixtures/mobile-bundle-size-android-fail/": {
+      "command": "cargo test -p jankurai --test mobile_bad_behavior",
+      "purpose": "verify the §6.5 mobile-bundle-size-android-fail fixture (apps/mobile/ layout with Android-only baseline + current-measurement pair regressing per the §6.5 strict-inequality rule) emits exactly one HLT-049-MOBILE-BUNDLE-SIZE finding and skip-silents on the absent iOS baseline per the §6.6 independent-invocation design; owned by @neverhuman (Jankurai maintainer handle)"
+    },
     "conformance/fixtures/rust-only-no-mobile-findings/": {
       "command": "cargo test -p jankurai --test conformance_smoke",
       "purpose": "verify the §6.2 rust-only-no-mobile-findings negative-gating fixture (Rust + Postgres, no package.json, no ios/, no android/, no app.json) catches the regression where a mobile detector keys on Cargo.toml instead of consulting MobileSurface; owned by @neverhuman (Jankurai maintainer handle)"
@@ -276,6 +284,14 @@
     "conformance/expected/mobile-deeplink-trust-fail.repo-score.json": {
       "command": "cargo test -p jankurai --test conformance_runner",
       "purpose": "verify the §6.2 mobile-deeplink-trust-fail expected repo-score JSON locks the primary_rule_id=HLT-050-MOBILE-DEEPLINK-TRUST + block audit decision plus one expected finding (iOS half, mobile_platform=ios, reason=missing-applinks, severity=medium, hardness=soft, confidence=medium) per the sec 6.7 promotion criterion for bead jk-369.15 (4.9a); owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/expected/mobile-bundle-size-ios-fail.repo-score.json": {
+      "command": "cargo test -p jankurai --test conformance_runner",
+      "purpose": "verify the §6.5 mobile-bundle-size-ios-fail expected repo-score JSON locks the primary_rule_id=HLT-049-MOBILE-BUNDLE-SIZE plus a block audit_decision (driven by the fixture-shape governance rules that also fire on the minimal mini-repo) so the conformance run pins both that HLT-049 fires per the sec 6.5 strict-inequality regression contract and that the surrounding fail-fixture decision shape stays block/block; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/expected/mobile-bundle-size-android-fail.repo-score.json": {
+      "command": "cargo test -p jankurai --test conformance_runner",
+      "purpose": "verify the §6.5 mobile-bundle-size-android-fail expected repo-score JSON locks the primary_rule_id=HLT-049-MOBILE-BUNDLE-SIZE plus a block audit_decision (driven by the fixture-shape governance rules that also fire on the minimal mini-repo) so the conformance run pins both that HLT-049 fires per the sec 6.5 strict-inequality regression contract and that the surrounding fail-fixture decision shape stays block/block; owned by @neverhuman (Jankurai maintainer handle)"
     },
     "conformance/expected/rust-only-no-mobile-findings.repo-score.json": {
       "command": "cargo test -p jankurai --test conformance_smoke",
