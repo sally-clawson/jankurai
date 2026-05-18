@@ -1213,6 +1213,55 @@ fn cell_registry_and_manifest_schemas_parse() {
 }
 
 #[test]
+fn mobile_tool_adoption_entries_validate() {
+    // Per mobile_app_support_plan.md §6.6 E3 + §8: load agent/tool-adoption.toml,
+    // validate against the schema, assert each of the seven §8 mobile entries is
+    // present (by `id`) and that each entry's `mode` is a valid enum value
+    // (`auto | required | advisory | disabled`). Do NOT pin specific mode values
+    // — §13 anticipates advisory→required promotions in follow-up PRs.
+    let repo = repo_root();
+    let toml_text = fs::read_to_string(repo.join("agent/tool-adoption.toml")).unwrap();
+    let validated = jankurai::validation::validate_tool_adoption_toml_text(&repo, &toml_text)
+        .expect("agent/tool-adoption.toml must validate against tool-adoption.schema.json");
+
+    let tools = validated["tools"]
+        .as_array()
+        .expect("validated tool-adoption.toml must expose a `tools` array");
+
+    let valid_modes = ["auto", "required", "advisory", "disabled"];
+    let mobile_ids = [
+        "maestro",
+        "detox",
+        "eas-build",
+        "ios-privacy-manifest",
+        "android-manifest-audit",
+        "mobile-bundle-size",
+        "expo-doctor",
+    ];
+
+    for expected_id in mobile_ids {
+        let entry = tools
+            .iter()
+            .find(|t| t.get("id").and_then(|v| v.as_str()) == Some(expected_id))
+            .unwrap_or_else(|| {
+                panic!(
+                    "agent/tool-adoption.toml must contain a [[tools]] entry with id = \"{expected_id}\" (mobile_app_support_plan.md §8)"
+                )
+            });
+        let mode = entry
+            .get("mode")
+            .and_then(|v| v.as_str())
+            .unwrap_or_else(|| {
+                panic!("tool-adoption entry `{expected_id}` must have a string `mode` field")
+            });
+        assert!(
+            valid_modes.contains(&mode),
+            "tool-adoption entry `{expected_id}` has mode `{mode}` which is not in the schema enum {valid_modes:?} (schemas/tool-adoption.schema.json:20)"
+        );
+    }
+}
+
+#[test]
 fn vibe_coverage_schemas_parse_and_source_validates() {
     let repo = repo_root();
     let source_schema: serde_json::Value = serde_json::from_str(
