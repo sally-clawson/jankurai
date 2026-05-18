@@ -8,6 +8,121 @@ Jankurai is 1.0. Public CLI behavior, report schemas, generated scaffold paths, 
 
 No user-facing changes yet.
 
+## 1.4.0 - 2026-05-18
+
+Mobile app support: React Native / Expo audit surface lands per
+`docs/decisions/mobile_app_support_plan.md`. Eight new HLT rules in a
+contiguous `HLT-044`..`HLT-051` range, two non-normative reference
+profiles, three new policy/baseline schemas, a per-finding
+`mobile_platform` field, and two new CLI flags for bundle-size and
+mobile-root override. Sec 13 enumerates work explicitly deferred
+beyond the v1 mobile cut so consumers can plan around the v1 scope
+without guessing.
+
+### Added
+
+- Eight new mobile rules (contiguous `HLT-044`..`HLT-051`) per
+  `mobile_app_support_plan.md` sec 10 sub-commits 4a..4i:
+  - `HLT-044-MOBILE-SECRETS` — Mobile bundle or asset carries
+    secret-like material (shares HLT-010's secret-pattern cap; fires
+    only on mobile surfaces, non-doubling with HLT-010).
+  - `HLT-045-MOBILE-PERMISSIONS` — Mobile permission declared without
+    justification; three governance modes
+    (missing-justification / overdue-expires / unknown-owner /
+    owner-map-absent advisory) ride the canonical rule_id across iOS
+    `Info.plist`, Android `AndroidManifest.xml`, and Expo `app.json`.
+  - `HLT-046-MOBILE-PRIVACY-MANIFEST` — iOS PrivacyInfo.xcprivacy
+    missing, unparseable, or empty (v1 soft, presence-only;
+    API-coverage promotion deferred per sec 13).
+  - `HLT-047-MOBILE-STORAGE` — Mobile storage key looks like
+    credential, token, session, or PII material (AsyncStorage /
+    UserDefaults / SharedPreferences / SQLite column classification,
+    first-match-wins against the four sec 7.1 patterns).
+  - `HLT-048-MOBILE-NATIVE-ARCH` — React Native legacy architecture or
+    non-Hermes JS engine on RN >= 0.82 (soft, mechanical repair).
+  - `HLT-049-MOBILE-BUNDLE-SIZE` — Mobile bundle-size regression vs
+    baseline; skip-silent when baseline or current-measurement is
+    absent or marked `not_applicable: true`; routes through the
+    dedicated `mobile-bundle` lane (not `mobile-fast`).
+  - `HLT-050-MOBILE-DEEPLINK-TRUST` — Mobile deep-link trust manifest
+    missing or malformed (iOS `apple-app-site-association` half +
+    Android `assetlinks.json` half; v1 ships local presence + JSON
+    parse + required-key presence; live CDN/HTTPS validation deferred
+    per sec 13).
+  - `HLT-051-MOBILE-A11Y` — Mobile RN screen lacks
+    accessibilityLabel coverage on interactive elements (heuristic
+    soft signal at `low` / `soft` / medium confidence).
+- Two non-normative reference profiles per jk-0m7.1: `expo-ts`
+  (Expo-managed TypeScript) and `rn-bare-ts` (React Native bare
+  TypeScript). Profile JSON under `crates/jankurai/templates/profiles/`
+  and documentation under `docs/profiles/`.
+- Three new schemas under `schemas/`:
+  - `mobile-permissions.schema.json` — governance manifest for
+    HLT-045 (`[[permission]]` stanzas with `owner`, `justification`,
+    `expires`).
+  - `bundle-size-baseline.schema.json` — per-platform bundle baseline
+    consumed by HLT-049 (`platform`, baseline metrics,
+    `not_applicable` skip-silent escape).
+  - `mobile-allowlist.schema.json` — stable-fingerprint exception
+    surface for the mobile rule family.
+- New finding field `mobile_platform` (`ios` / `android` / `cross`)
+  emitted as evidence by every mobile detector half; surfaces in
+  audit reports so consumers can filter mobile findings by platform.
+- Two new CLI flags on the audit subcommand:
+  - `--current-bundle-size <PATH>` (repeatable; one path per
+    `ios`/`android` per the file's top-level `platform` field):
+    supplies the current measurement for HLT-049 bundle-size
+    comparison.
+  - `--mobile-root <PATH>` (repeatable): scopes mobile detector
+    surfaces to one or more explicit roots when the repo does not
+    follow the default `apps/mobile/` convention.
+
+### Changed
+
+- Bumped the auditor/action package release to `1.4.0`; standard
+  compatibility now tracks `0.10.0`, report schema now tracks
+  `1.10.0`, and paper edition tracks `2026.05-ed9` per
+  `mobile_app_support_plan.md` sec 9.1.
+- `VERSION` tracks `auditor_version` per sec 9.4 and reads `1.4.0`.
+
+### Notes
+
+- The `mobile-bundle` lane currently ships as `kind=static` and
+  consumes pre-computed bundle measurements supplied via
+  `--current-bundle-size`. The lane transitions to `kind=build`
+  when `jankurai capture-bundle` ships (sec 6.5 lines 1199-1207);
+  baselines and detector contract remain unchanged across that
+  transition.
+
+### Deferred (sec 13)
+
+The following items are explicitly out of scope for the v1 mobile
+cut and tracked for future work:
+
+- Swift, Kotlin, and Flutter language profiles (cross-platform and
+  native v1 ships RN + Expo only).
+- `jankurai capture-bundle` subcommand for building and emitting
+  bundle measurements directly from the audit toolchain (consumers
+  must currently provide measurements via `--current-bundle-size`).
+- OTA-safety detector and the companion
+  `agent/mobile-native-api-surface.toml` surface index — no HLT-ID
+  is assigned in v1; see `docs/decisions/mobile_followups.md` §2 for
+  scope and design notes.
+- HLT-050 deep-link-trust live CDN / HTTPS validation, cert
+  fingerprinting, and bundle-ID matching. The 2026-05-15 cull pulled
+  this from the v1 scope entirely; there is **no HLT-050 promotion
+  criterion in this release** — v1 ships local presence + parse +
+  required-key checks only.
+- HLT-046 privacy-manifest API-call coverage (the promotion
+  criterion from `mobile_app_support_plan.md` sec 6.7 that lifts the
+  rule from soft / presence-only to validity-anchored).
+- `mobile-e2e` lane content beyond the lane name (the lane is
+  reserved; concrete detectors and harness wiring follow in a future
+  release).
+- Advisory → required promotions for the mobile tool surface
+  (currently `external_advisory` entries in `tools-adoption.toml`
+  remain advisory until ecosystem stability is established).
+
 ## 1.3.0 - 2026-05-12
 
 ### Added
