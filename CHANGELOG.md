@@ -123,6 +123,14 @@ cut and tracked for future work:
   (currently `external_advisory` entries in `tools-adoption.toml`
   remain advisory until ecosystem stability is established).
 
+### Known Issues
+
+- Repo advisory score: 95/100 (parity with main since v1.1.0). The
+  remaining 5 points are gated on jk-31r (workflow `ci_commands` not
+  visible to the `tool_adoption` analyzer because workflows wrap
+  `bash ops/ci/*.sh`). Deferred as non-blocking follow-up; see
+  jk-31r.
+
 ## 1.3.0 - 2026-05-12
 
 ### Added
