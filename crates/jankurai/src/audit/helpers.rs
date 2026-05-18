@@ -442,6 +442,28 @@ pub fn github_workflow_text(ctx: &AuditContext) -> String {
     text
 }
 
+/// Returns the concatenated lowercased text of every `.github/workflows/*.yml`
+/// file plus every `ops/ci/**/*.sh` shell script.
+///
+/// `docs/ci-local.md` declares `ops/ci/*.sh` the executable source of truth for
+/// CI / local-CI parity: the workflow YAML files are intentionally thin and
+/// delegate to `bash ops/ci/<lane>.sh`. To detect Jankurai tool adoption
+/// (catalog `ci_command` substrings), the audit corpus must include both the
+/// workflow YAML AND the shell scripts those workflows execute. See
+/// `crates/jankurai/src/audit/analyzers/tool_adoption.rs` for the consumer.
+pub fn ci_corpus_text(ctx: &AuditContext) -> String {
+    let mut text = github_workflow_text(ctx);
+    for file in ctx
+        .all_files
+        .iter()
+        .filter(|f| f.rel_path.starts_with("ops/ci/") && f.suffix == ".sh")
+    {
+        text.push('\n');
+        text.push_str(&file.text.to_ascii_lowercase());
+    }
+    text
+}
+
 pub fn tool_adoption_upload_text(ctx: &AuditContext) -> String {
     github_workflow_text(ctx)
 }
