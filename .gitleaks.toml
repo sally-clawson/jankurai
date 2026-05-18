@@ -22,3 +22,7 @@ regexes = [
   '''token-hash''',
   '''signing[- ]key''',
 ]
+
+[[allowlists]]
+description = "jankurai rule identifiers (HLT-* tokens) are not secrets"
+regexes = ['''HLT-\d{3}-[A-Z][A-Z0-9-]*''']
