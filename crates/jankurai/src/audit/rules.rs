@@ -82,6 +82,20 @@ pub struct RuleSpec {
     pub name: &'static str,
     pub category: &'static str,
     pub tlr: &'static str,
+    /// UX/category hint only — NOT the proof-lane router.
+    ///
+    /// Values like `"fast"`, `"security"`, `"mobile-fast"`, etc. here are
+    /// human-facing categorization labels surfaced in reports and tooling,
+    /// not the authoritative mapping from rule → proof lane.
+    ///
+    /// The canonical proof-lane routing source is `agent/proof-lanes.toml`,
+    /// which declares each lane and its `rules_covered` set. The load-bearing
+    /// invariant — every mobile rule resolves to a registered lane id — is
+    /// enforced by the `mobile_proof_lane_rules_resolve_to_registered_ids`
+    /// test in `crates/jankurai/tests/mobile_bad_behavior.rs`.
+    ///
+    /// Do not rely on this field for routing decisions; consult
+    /// `agent/proof-lanes.toml` instead.
     pub lane: &'static str,
     pub docs_url: &'static str,
     pub owner_hint: &'static str,
