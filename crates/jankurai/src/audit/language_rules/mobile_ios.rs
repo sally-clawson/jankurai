@@ -12,9 +12,12 @@
 //! pointers; the Android half (`mobile_android.rs`) uses `PointerFormat::Xpath`;
 //! the Expo `app.json` half (`mobile_expo.rs`) uses `PointerFormat::JsonPointer`.
 //!
-//! v1 scope (this bead): **missing-justification mode only** (`severity: high`,
+//! Scope: **missing-justification mode only** (`severity: high`,
 //! `hardness: hard`). Modes `overdue`/`unknown-owner`/`owner-map-absent` +
-//! HLT-003 composition are deferred to 4.3b (jk-blv).
+//! HLT-003 composition land in 4.3b (jk-blv) inside
+//! `mobile_common::permission_governance_findings`, which reads
+//! `agent/mobile-permissions.toml` directly and emits per-stanza findings
+//! under the canonical rule_id alongside this manifest-side detector.
 
 use super::catalog::{
     ConfidencePolicy, Language, LanguageFinding, LanguageRule, Matcher, ProofWindow,
