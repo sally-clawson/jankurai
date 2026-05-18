@@ -189,14 +189,19 @@ fn mobile_rules_are_registered() {
     //
     // Test fails closed: any missing / mismatched entry diagnoses the rule
     // by ID so the operator sees which rule drifted.
-    let expected: &[(
-        &str,
-        &str,
-        &str,
-        Option<&str>,
+    //
+    // Tuple layout: (rule_id, category, lane, cap_key, status, docs_url).
+    // Aliased to keep clippy::type_complexity quiet while preserving the
+    // table-driven shape of the assertion below.
+    type ExpectedRule<'a> = (
+        &'a str,
+        &'a str,
+        &'a str,
+        Option<&'a str>,
         rules::RuleStatus,
-        &str,
-    )] = &[
+        &'a str,
+    );
+    let expected: &[ExpectedRule<'_>] = &[
         (
             "HLT-044-MOBILE-SECRETS",
             "security",
