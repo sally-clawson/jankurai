@@ -1029,9 +1029,38 @@ fn build_findings(
         let hit = scan::agency_hits(ctx)[0].clone();
         b.add_with_rule("HLT-012-OVERBROAD-AGENCY", &hit.path, "agent/tool permissions appear broader than the requested proof lane", "replace broad terminal/browser/network/filesystem permissions with least-privilege lane profiles and explicit approval gates", vec![hit.problem], hit.line, None, None);
     }
-    if !scan::secret_hits(ctx).is_empty() {
-        let hit = scan::secret_hits(ctx)[0].clone();
-        b.add_with_rule("HLT-010-SECRET-SPRAWL", &hit.path, "secret-like value or credential material appears in repository text", "remove and rotate the credential, add local and CI secret scanning, and scan transcripts/artifacts/MCP config for related exposure", vec![hit.problem], hit.line, None, None);
+    {
+        // HLT-010 / HLT-044 non-doubling per `docs/decisions/mobile_app_support_plan.md`
+        // sec 6.1 lines 658-694. Suppress the HLT-010 emission when the
+        // first non-mobile-path hit is empty *but* there are mobile-path
+        // secret-pattern hits — those are HLT-044 territory. The
+        // assignment-keyword / JWT branches still fire HLT-010 even in
+        // mobile paths (sec 6.6 §C part 3): only the high-entropy-prefix
+        // branch is the "shared secret-pattern" that double-emits.
+        let hits = scan::secret_hits(ctx);
+        let mobile_surface =
+            language_rules::mobile_common::detect_mobile_surface(&ctx.root, None);
+        let surface_gates_hlt044 =
+            language_rules::mobile_common::mobile_surface_satisfies_hlt044_gate(&mobile_surface);
+        let first_hlt010 = hits.iter().find(|hit| {
+            if !surface_gates_hlt044 {
+                return true;
+            }
+            let path = std::path::Path::new(&hit.path);
+            let is_mobile_path = mobile_surface.is_mobile_path(path);
+            let is_high_entropy_prefix =
+                language_rules::mobile_common::line_has_high_entropy_secret_prefix(
+                    &hit.text,
+                );
+            // Mobile path + high-entropy-prefix branch → HLT-044 only.
+            // Mobile path + non-prefix branch (assignment-keyword, JWT) →
+            // HLT-010 still fires (sec 6.6 §C part 3).
+            // Non-mobile path → HLT-010 always fires.
+            !(is_mobile_path && is_high_entropy_prefix)
+        });
+        if let Some(hit) = first_hlt010 {
+            b.add_with_rule("HLT-010-SECRET-SPRAWL", &hit.path, "secret-like value or credential material appears in repository text", "remove and rotate the credential, add local and CI secret scanning, and scan transcripts/artifacts/MCP config for related exposure", vec![hit.problem.clone()], hit.line, None, None);
+        }
     }
     if !scan::false_green_hits(ctx).is_empty() {
         let hit = scan::false_green_hits(ctx)[0].clone();

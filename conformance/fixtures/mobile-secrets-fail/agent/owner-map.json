@@ -1,0 +1,11 @@
+{
+  "workspace": "mobile-secrets-fail",
+  "owners": {
+    "AGENTS.md": "agent",
+    "Justfile": "workspace",
+    "README.md": "workspace",
+    "apps/": "workspace",
+    "agent/": "agent",
+    "docs/": "standard"
+  }
+}

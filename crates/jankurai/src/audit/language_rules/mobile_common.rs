@@ -17,6 +17,15 @@
 use serde_json::Value as JsonValue;
 use std::path::{Path, PathBuf};
 
+use super::catalog::{
+    ConfidencePolicy, Language, LanguageFinding, LanguageRule, Matcher, ProofWindow,
+};
+use crate::audit::finding_builder::{FindingBuilder, RedactedEvidence};
+use crate::audit::helpers::AuditContext;
+use crate::audit::secret_patterns::{
+    classify_prefix, SecretPatternId, ASSIGNMENT_KEYWORDS, HIGH_ENTROPY_PREFIXES,
+};
+
 /// Empirical, audit-time view of whether the repository (or its mobile
 /// sub-root) ships a mobile surface.
 ///
@@ -366,6 +375,326 @@ fn has_dir_prefix(path_str: &str, needle: &str) -> bool {
     }
     let with_sep = format!("{needle}/");
     path_str.starts_with(&with_sep)
+}
+
+// ---- HLT-044-MOBILE-SECRETS detector --------------------------------------
+//
+// Per `docs/decisions/mobile_app_support_plan.md` sec 10 sub-commit 4b +
+// sec 6.1 lines 670-672. Reuses HLT-010 secret-pattern matchers from
+// `crate::audit::secret_patterns`. Gates through `MobileSurface`
+// (required-field: `has_rn OR has_ios_target OR has_android_target`).
+//
+// Path classification:
+//
+// - **Mobile path** (`MobileSurface::is_mobile_path(p) == true`): the
+//   canonical "non-doubling" location. HLT-044 emits, HLT-010 is suppressed
+//   in `crate::audit::mod` (only for the high-entropy-prefix branch — the
+//   non-secret-pattern assignment/JWT branches still fire HLT-010 to anchor
+//   sec 6.6 §C part 3).
+//
+// - **RN source non-prefix** (`has_rn == true` AND extension is `.ts/.tsx
+//   /.js/.jsx` AND path is *not* under `is_mobile_path`): HLT-044 still
+//   emits with the `evidence_kind: rn-source-non-prefix` label per sec 6.1
+//   lines 670-692. HLT-010 also fires on the same line — the two rules
+//   intentionally double here because they cite genuinely different
+//   concerns (RN-side secret leak vs. cross-cutting secret-sprawl).
+//
+// Path-exclusion rules (mirrors `scan::secret_hits`): skip generated files,
+// `docs/`, `paper/`, `reference/`, `tips/`, `crates/jankurai/` (the auditor's
+// own source).
+
+const HLT_044_RULE_ID: &str = "HLT-044-MOBILE-SECRETS";
+
+const MOBILE_SECRETS_RULES: &[LanguageRule] = &[LanguageRule {
+    id: "mobile.secrets.bundle-credential",
+    language: Language::Rust,
+    hlt_rule_id: HLT_044_RULE_ID,
+    severity: "critical",
+    category: "security",
+    lane: "fast",
+    confidence: ConfidencePolicy::High,
+    // Matcher is descriptive only — the detector body in `findings()` runs a
+    // bespoke scan against the `secret_patterns` table, the Matcher enum is
+    // too coarse to encode the full HLT-010 pattern family. Catalog tests
+    // (`mobile_catalog_entries_reference_stable_hlt_rules`) only require the
+    // entry to exist with the canonical `hlt_rule_id`.
+    matcher: Matcher::NoActiveDetectors,
+    proof_window: ProofWindow::None,
+    problem: "mobile bundle or asset carries secret-like material",
+    fix: "remove the credential, rotate the secret, and replace it with a config reference or test fixture that cannot be used as a live credential",
+}];
+
+/// HLT-044-MOBILE-SECRETS catalog entry. Single-element slice — the
+/// `LanguageRule` matcher field is descriptive (`NoActiveDetectors`); the
+/// real scan lives in `findings()` because the secret-pattern family is
+/// richer than the `Matcher` enum encodes.
+pub fn catalog() -> &'static [LanguageRule] {
+    MOBILE_SECRETS_RULES
+}
+
+/// HLT-044-MOBILE-SECRETS detector entrypoint.
+///
+/// Per sec 6.1 lines 658-695, gates on `MobileSurface` and classifies each
+/// secret-pattern hit by `is_mobile_path` / `rn-source-non-prefix`. Returns
+/// one [`LanguageFinding`] per surviving hit with the `§7.1`-redacted
+/// evidence shape produced by [`FindingBuilder::evidence_redacted`].
+pub fn findings(ctx: &AuditContext) -> Vec<LanguageFinding> {
+    let surface = detect_mobile_surface(&ctx.root, None);
+    if !mobile_surface_satisfies_hlt044_gate(&surface) {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for file in &ctx.all_files {
+        if !file_is_eligible_for_hlt044(&file.rel_path, file.is_generated) {
+            continue;
+        }
+        let path = Path::new(&file.rel_path);
+        let is_mobile = surface.is_mobile_path(path);
+        let rn_source = surface.has_rn && is_rn_source_extension(&file.rel_path);
+        if !is_mobile && !rn_source {
+            continue;
+        }
+        for (idx, line) in file.text.lines().enumerate() {
+            if super::common::nearby_allow(&file.text, idx + 1, HLT_044_RULE_ID)
+                || super::common::nearby_allow(&file.text, idx + 1, "HLT-010-SECRET-SPRAWL")
+            {
+                continue;
+            }
+            // Mobile-paths fire on any HLT-010 secret-pattern (incl.
+            // assignment-keyword branch). RN-source-non-prefix only fires on
+            // strong-token / JWT — the assignment-keyword branch would
+            // double-fire with HLT-010 on every plain `password = "…"` in a
+            // generic RN screen, drowning the signal.
+            let classification = classify_secret_pattern_hit(line, is_mobile);
+            let Some((pattern_id, byte_range)) = classification else {
+                continue;
+            };
+            let evidence_label = if is_mobile {
+                None
+            } else {
+                Some("rn-source-non-prefix")
+            };
+            let mut evidence = FindingBuilder::evidence_redacted(RedactedEvidence::Secret {
+                path,
+                byte_range,
+                pattern_id: pattern_id.as_str(),
+            })
+            .expect("Secret evidence shape always validates");
+            if let Some(label) = evidence_label {
+                evidence.push(format!("evidence_kind: {label}"));
+            }
+            // The line text is intentionally **not** copied into the
+            // finding's `text` / `problem` fields — those would leak the
+            // matched secret into the audit artifact. Sec 7.1 redaction
+            // contract: keep the pattern-id and byte range, drop the
+            // substring. `LanguageFinding::text` becomes a constant
+            // descriptor, mirroring HLT-044's BAD_MOBILE.md remediation
+            // line so the value carries reviewer signal without copying
+            // the credential.
+            let redacted_text = format!(
+                "secret-like material redacted from line {} (see evidence pattern id)",
+                idx + 1
+            );
+            out.push(LanguageFinding::new(
+                HLT_044_RULE_ID,
+                "secret-like material",
+                file.rel_path.clone(),
+                Some(idx + 1),
+                redacted_text.clone(),
+                redacted_text,
+                "client-side secret exposure ships the credential to every install — rotate the secret and remove the literal before audit",
+                "remove the credential, rotate the secret, and replace it with a config reference or test fixture that cannot be used as a live credential",
+                evidence,
+            ));
+            if out.len() >= 20 {
+                return out;
+            }
+        }
+    }
+    out
+}
+
+/// True iff `MobileSurface` satisfies the HLT-044 gate per sec 6.1
+/// (`has_rn OR has_ios_target OR has_android_target`).
+pub(crate) fn mobile_surface_satisfies_hlt044_gate(surface: &MobileSurface) -> bool {
+    surface.has_rn || surface.has_ios_target || surface.has_android_target
+}
+
+/// Path-eligibility filter shared between HLT-044 (this module) and the
+/// `mod.rs` HLT-010 suppression layer. Mirrors `scan::secret_hits`'
+/// `is_generated || starts_with("docs/" | "paper/" | ...)` exclusion list.
+pub(crate) fn file_is_eligible_for_hlt044(rel_path: &str, is_generated: bool) -> bool {
+    if is_generated {
+        return false;
+    }
+    if rel_path.starts_with("crates/jankurai/")
+        || rel_path.starts_with("docs/")
+        || rel_path.starts_with("paper/")
+        || rel_path.starts_with("reference/")
+        || rel_path.starts_with("tips/")
+    {
+        return false;
+    }
+    true
+}
+
+fn is_rn_source_extension(rel_path: &str) -> bool {
+    let lower = rel_path.to_ascii_lowercase();
+    lower.ends_with(".ts")
+        || lower.ends_with(".tsx")
+        || lower.ends_with(".js")
+        || lower.ends_with(".jsx")
+}
+
+/// Classify a single source line.
+///
+/// Returns `Some((pattern_id, byte_range))` when the line trips one of the
+/// HLT-010 secret-pattern matchers from `secret_patterns.rs`. `mobile_path`
+/// controls which matcher branches participate: mobile-path hits fire on
+/// the full pattern family (high-entropy prefixes, assignment-keyword,
+/// JWT); RN-source-non-prefix hits fire on prefixes and JWT only to avoid
+/// drowning the signal in generic assignment churn.
+pub(crate) fn classify_secret_pattern_hit(
+    line: &str,
+    mobile_path: bool,
+) -> Option<(SecretPatternId, (usize, usize))> {
+    // 1. High-entropy prefixes (AKIA, ghp_, sk-, …). Ambiguous short
+    //    prefixes need a non-word-boundary check upstream (matches
+    //    `scan::secret_hits` exactly).
+    for (prefix, _id) in HIGH_ENTROPY_PREFIXES {
+        if let Some(byte_range) = match_high_entropy_prefix(line, prefix) {
+            let pattern_id =
+                classify_prefix(prefix).expect("HIGH_ENTROPY_PREFIXES round-trips");
+            return Some((pattern_id, byte_range));
+        }
+    }
+    // 2. JWT-shape — `eyJ` + `token` on the same line (case-insensitive).
+    let lower = line.to_ascii_lowercase();
+    if lower.contains("eyj") && lower.contains("token") {
+        let start = lower.find("eyj").unwrap_or(0);
+        // Conservative byte range: anchor on the `eyJ` marker and span to
+        // the line end. The §7.1 redaction contract cares about *not*
+        // serialising the matched substring; the byte_range is a reviewer-
+        // breadcrumb, not a copy of the secret.
+        return Some((SecretPatternId::JwtLike, (start, line.len())));
+    }
+    // 3. Assignment-keyword (`api_key = "…"`, `password: "…"`, …). Mirrors
+    //    `scan::SECRET_ASSIGNMENT`'s lower-cased keyword list; uses a manual
+    //    scan rather than re-importing the regex to keep this module free
+    //    of the `regex` crate dep on the hot path.
+    if mobile_path {
+        if let Some(byte_range) = match_assignment_keyword(line) {
+            return Some((SecretPatternId::GenericCredentialAssignment, byte_range));
+        }
+    }
+    None
+}
+
+/// Locate `prefix` in `line` with the same ambiguous-prefix word-boundary
+/// rule `scan::secret_hits` applies (`sk-`, `xoxb-`, `xoxa-`, `xoxp-`
+/// require a non-alphanumeric byte to their left, otherwise `risk-repo`
+/// would false-fire).
+fn match_high_entropy_prefix(line: &str, prefix: &str) -> Option<(usize, usize)> {
+    let ambiguous = matches!(prefix, "sk-" | "xoxb-" | "xoxa-" | "xoxp-");
+    for (i, _) in line.match_indices(prefix) {
+        if ambiguous && i > 0 {
+            let prev = line.as_bytes()[i - 1];
+            if prev.is_ascii_alphanumeric() {
+                continue;
+            }
+        }
+        return Some((i, i + prefix.len()));
+    }
+    None
+}
+
+/// Lower-case keyword scan emulating the HLT-010 `SECRET_ASSIGNMENT` regex.
+/// Looks for `<keyword>` followed by optional whitespace and `:` or `=`
+/// followed by a value that satisfies the same "looks like a literal
+/// credential" predicate as `scan::secret_assignment_value_is_secret_like`.
+fn match_assignment_keyword(line: &str) -> Option<(usize, usize)> {
+    let lower = line.to_ascii_lowercase();
+    for keyword in ASSIGNMENT_KEYWORDS {
+        let mut search_from = 0;
+        while let Some(found) = lower[search_from..].find(keyword) {
+            let start = search_from + found;
+            let end = start + keyword.len();
+            // Word-boundary on both sides (so `password` does not match
+            // `mypassword_input`).
+            let left_ok = start == 0 || !is_word_byte(lower.as_bytes()[start - 1]);
+            let right_ok = end == lower.len() || !is_word_byte(lower.as_bytes()[end]);
+            if !left_ok || !right_ok {
+                search_from = end;
+                continue;
+            }
+            // Consume optional whitespace then expect `:` or `=`.
+            let mut cursor = end;
+            while cursor < lower.len() && lower.as_bytes()[cursor].is_ascii_whitespace() {
+                cursor += 1;
+            }
+            if cursor >= lower.len() {
+                search_from = end;
+                continue;
+            }
+            let sep = lower.as_bytes()[cursor];
+            if sep != b':' && sep != b'=' {
+                search_from = end;
+                continue;
+            }
+            cursor += 1;
+            // Skip whitespace before the value, then evaluate "looks like
+            // a literal credential" — quoted string with ≥8 content chars,
+            // OR a HIGH_ENTROPY_PREFIXES match.
+            while cursor < line.len() && line.as_bytes()[cursor].is_ascii_whitespace() {
+                cursor += 1;
+            }
+            if cursor >= line.len() {
+                search_from = end;
+                continue;
+            }
+            let value = &line[cursor..];
+            if value_is_secret_like(value) {
+                return Some((start, line.len()));
+            }
+            search_from = end;
+        }
+    }
+    None
+}
+
+fn is_word_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_'
+}
+
+fn value_is_secret_like(value: &str) -> bool {
+    let trimmed = value.trim_start();
+    if trimmed.is_empty() {
+        return false;
+    }
+    let first = trimmed.as_bytes()[0];
+    if first == b'"' || first == b'\'' || first == b'`' {
+        let body = &trimmed[1..];
+        let end = body
+            .as_bytes()
+            .iter()
+            .position(|&b| b == first)
+            .unwrap_or(body.len());
+        return body[..end].chars().count() >= 8;
+    }
+    HIGH_ENTROPY_PREFIXES
+        .iter()
+        .any(|(prefix, _)| trimmed.starts_with(prefix))
+}
+
+/// True iff `line` matches one of the **high-entropy-prefix** HLT-010
+/// branches (per `secret_patterns::HIGH_ENTROPY_PREFIXES`). This is the
+/// branch the §6.1 non-doubling contract suppresses HLT-010 on when the
+/// hit is in a mobile path; the assignment-keyword and JWT branches still
+/// fire HLT-010 on mobile paths (sec 6.6 §C part 3).
+pub fn line_has_high_entropy_secret_prefix(line: &str) -> bool {
+    HIGH_ENTROPY_PREFIXES
+        .iter()
+        .any(|(prefix, _)| match_high_entropy_prefix(line, prefix).is_some())
 }
 
 #[cfg(test)]
