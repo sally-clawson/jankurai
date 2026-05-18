@@ -580,20 +580,40 @@ fn allowlist_governance_findings(
 
     // Mode: allowlist-malformed (sec 6.8: severity high, hardness hard,
     // malformed entries are NOT honored).
+    //
+    // Per R7-2 per-rule aggregation, malformed findings are emitted under
+    // the rule_id of the offending entry when known. An HLT-047 entry
+    // whose path_glob contains `**` (R6-8 tight-glob constraint) emits
+    // its malformed finding under HLT-047 so the rule-scoped invariant
+    // ("HLT-047 emits its own allowlist findings") is preserved. Entries
+    // with no rule_id (unparseable table) and top-level TOML parse
+    // errors fall back to HLT-044 per sec 6.8 line 2342 ("whichever
+    // rule was first attempting consultation").
     for malformed in &allowlist.malformed {
         let entry_label = malformed
             .entry_index
             .map(|i| format!("entry index {i}"))
             .unwrap_or_else(|| "entry".into());
+        let owning_rule_id: &'static str = malformed
+            .entry_index
+            .and_then(|idx| allowlist.entries.get(idx))
+            .map(|e| e.rule_id.as_str())
+            .and_then(|rid| match rid {
+                "HLT-044-MOBILE-SECRETS" => Some(HLT_044_RULE_ID),
+                "HLT-047-MOBILE-STORAGE" => Some(HLT_047_RULE_ID),
+                _ => None,
+            })
+            .unwrap_or(HLT_044_RULE_ID);
         let evidence = vec![
             "mode: allowlist-malformed".to_string(),
             "severity: high".to_string(),
             "hardness: hard".to_string(),
             format!("reason: {}", malformed.reason),
             format!("location: {entry_label}"),
+            format!("rule_id: {owning_rule_id}"),
         ];
         out.push(LanguageFinding::new(
-            HLT_044_RULE_ID,
+            owning_rule_id,
             "allowlist-malformed",
             allowlist_path_str.clone(),
             None,
@@ -714,6 +734,14 @@ fn emit_overbroad_for_rule(
 
     // Sub-condition (1): per-entry suppression count >= 10.
     // Sub-condition (2): glob-depth ** at depth <= 2 below mobile root.
+    //
+    // Per R7-2 (sec 6.8 lines 2317-2328), HLT-047 cannot fire the
+    // glob-depth sub-condition because the R6-8 tight-glob constraint
+    // already rejects `**` for HLT-047 entries at load time. We still
+    // pass HLT-047 through this routine for the per-entry-count and
+    // cumulative-ratio sub-conditions; the glob-depth branch is
+    // short-circuited below.
+    let glob_depth_applicable = rule_id != HLT_047_RULE_ID;
     for (idx, entry) in allowlist.entries.iter().enumerate() {
         if !entry.honored || entry.rule_id != rule_id {
             continue;
@@ -735,7 +763,7 @@ fn emit_overbroad_for_rule(
                 allowlist_path_str.clone(),
                 None,
                 format!(
-                    "mobile-allowlist entry index {idx} suppressed {count} HLT-044 candidates (per-entry count >= 10)"
+                    "mobile-allowlist entry index {idx} suppressed {count} {rule_id} candidates (per-entry count >= 10)"
                 ),
                 format!(
                     "mobile-allowlist entry index {idx} suppressed {count} candidates — per-entry threshold is 10"
@@ -745,7 +773,7 @@ fn emit_overbroad_for_rule(
                 evidence,
             ));
         }
-        if entry_glob_depth_overbroad(&entry.path_glob, &mobile_root_str) {
+        if glob_depth_applicable && entry_glob_depth_overbroad(&entry.path_glob, &mobile_root_str) {
             let evidence = vec![
                 "mode: allowlist-overbroad".to_string(),
                 "trigger: glob-depth".to_string(),
@@ -1109,6 +1137,25 @@ fn load_mobile_allowlist(root: &Path) -> MobileAllowlist {
                     "rule_id `{rid}` is not in the v1 enum (HLT-044-MOBILE-SECRETS, HLT-047-MOBILE-STORAGE)"
                 ));
             }
+            // R6-8 tight-glob constraint: HLT-047 entries' path_glob must
+            // NOT contain `**`. The JSON schema enforces this at
+            // schema-validation time (schemas/mobile-allowlist.schema.json
+            // conditional `not.pattern`), and the Rust loader mirrors the
+            // check so a TOML edited without the validator round-trip
+            // still degrades to `mode: allowlist-malformed` at runtime
+            // rather than silently honoring an overbroad HLT-047 glob.
+            // Per the R6-8 rationale: HLT-047 FP clusters are individual
+            // keys, not path trees; `**` would defeat the rule.
+            if rid == HLT_047_RULE_ID {
+                if let Some(glob) = path_glob.as_deref() {
+                    if glob.contains("**") {
+                        honored = false;
+                        malformed_reasons.push(format!(
+                            "path_glob `{glob}` for {HLT_047_RULE_ID} must not contain `**` (R6-8 tight-glob constraint)"
+                        ));
+                    }
+                }
+            }
         }
         if !honored {
             malformed.push(AllowlistMalformed {
@@ -1441,12 +1488,32 @@ pub fn storage_catalog() -> &'static [LanguageRule] {
 /// First-match-wins dispatch order is delegated to
 /// [`storage_patterns::classify_storage_key`]; this function only routes
 /// hits + redacts evidence.
+///
+/// Per sec 6.8 + R7-2 + R7-3 (jk-369.10): after each candidate is
+/// produced the detector consults `agent/mobile-allowlist.toml` with
+/// **rule-scoped suppression** — only entries whose `rule_id ==
+/// HLT-047-MOBILE-STORAGE` suppress HLT-047 candidates. Per-rule
+/// `allowlist-overbroad` aggregation is emitted at the end of the scan
+/// (per-entry count >=10 and cumulative ratio >0.5 sub-conditions; the
+/// glob-depth sub-condition cannot fire because the R6-8 tight-glob
+/// constraint already rejects `**` for HLT-047 entries at load time —
+/// see [`load_mobile_allowlist`]).
 pub fn storage_findings(ctx: &AuditContext) -> Vec<LanguageFinding> {
     let surface = detect_mobile_surface(&ctx.root, None);
     if !mobile_surface_satisfies_hlt047_gate(&surface) {
         return Vec::new();
     }
+    let allowlist = load_mobile_allowlist(&ctx.root);
     let mut out = Vec::new();
+    // Per-entry suppression counters, keyed by the entry's index in
+    // `allowlist.entries`. Per R7-2 these counters are HLT-047-scoped:
+    // only suppressions of HLT-047 candidates by HLT-047-rule_id entries
+    // increment these counts. The HLT-044 detector keeps its own
+    // counters so a HLT-047 suppression does not bleed into HLT-044
+    // overbroad mode, and vice versa.
+    let mut entry_suppression_counts: Vec<usize> = vec![0; allowlist.entries.len()];
+    let mut hlt047_emitted: usize = 0;
+    let mut hlt047_suppressed: usize = 0;
     'outer: for file in &ctx.all_files {
         if !file_is_eligible_for_hlt047(&file.rel_path, file.is_generated) {
             continue;
@@ -1464,6 +1531,23 @@ pub fn storage_findings(ctx: &AuditContext) -> Vec<LanguageFinding> {
             else {
                 continue;
             };
+
+            // Per sec 6.8 + R7-2: consult agent/mobile-allowlist.toml
+            // with rule-scoped suppression. Only honored entries whose
+            // `rule_id == HLT-047-MOBILE-STORAGE` AND whose `path_glob`
+            // matches the candidate's path suppress the emission. An
+            // HLT-044 entry on the same path does NOT suppress an
+            // HLT-047 candidate (and vice versa); the plan's
+            // "two-stanza" example pins this contract.
+            if let Some(matched_idx) =
+                first_matching_allowlist_entry(&allowlist, HLT_047_RULE_ID, &file.rel_path)
+            {
+                entry_suppression_counts[matched_idx] =
+                    entry_suppression_counts[matched_idx].saturating_add(1);
+                hlt047_suppressed = hlt047_suppressed.saturating_add(1);
+                continue;
+            }
+
             let evidence = FindingBuilder::evidence_redacted(
                 RedactedEvidence::StorageKey {
                     path,
@@ -1494,11 +1578,33 @@ pub fn storage_findings(ctx: &AuditContext) -> Vec<LanguageFinding> {
                 "move the value to a secure store (Keychain on iOS, Keystore + EncryptedSharedPreferences on Android, expo-secure-store on RN) or rename the key to a non-sensitive identifier",
                 evidence,
             ));
+            hlt047_emitted = hlt047_emitted.saturating_add(1);
             if out.len() >= 20 {
                 break 'outer;
             }
         }
     }
+
+    // Per R7-2: emit per-rule overbroad findings for HLT-047. The
+    // glob-depth sub-condition is short-circuited inside
+    // `emit_overbroad_for_rule` for HLT-047 (R6-8 tight-glob already
+    // rejected `**` entries at load time). Per-entry-count and
+    // cumulative-ratio sub-conditions apply normally. The other
+    // governance modes (allowlist-malformed / overdue / unknown-owner)
+    // are emitted by the HLT-044 detector's
+    // [`allowlist_governance_findings`] under each entry's owning
+    // rule_id, so an HLT-047 entry that is malformed (e.g. missing
+    // `reason` or carrying a forbidden `**` glob) shows up there with
+    // `rule_id: HLT-047-MOBILE-STORAGE` — no duplicate emission from
+    // this entrypoint.
+    out.extend(emit_overbroad_for_rule(
+        &allowlist,
+        &surface,
+        &entry_suppression_counts,
+        HLT_047_RULE_ID,
+        hlt047_emitted,
+        hlt047_suppressed,
+    ));
     out
 }
 

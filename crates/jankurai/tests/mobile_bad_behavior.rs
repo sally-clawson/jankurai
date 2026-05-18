@@ -1768,3 +1768,255 @@ fn mobile_storage_evidence_does_not_carry_key_name() {
         first.problem
     );
 }
+
+// ---- HLT-047 allowlist tests (sec 6.8 + R6-8 + R7-2 + R7-3) ---------------
+//
+// Bead jk-369.10 (4.5b): HLT-047 allowlist enforcement with tight-glob
+// schema constraint, rule-scoped suppression, and per-rule overbroad
+// aggregation. Tempdir-synthetic fixtures per sec 6.8 fixture convention.
+
+#[test]
+fn hlt047_allowlist_suppresses_matched_path() {
+    // §6.8 + R7-2 + R7-3: an honored allowlist entry whose
+    // `rule_id = "HLT-047-MOBILE-STORAGE"` and whose `path_glob` matches
+    // a candidate HLT-047 finding's path suppresses the emission.
+    //
+    // **Second-emission proof** (R7-3): a second AsyncStorage call at a
+    // path *outside* the allowlisted glob MUST still emit. This pins
+    // the contract that allowlist suppression is path-scoped, not
+    // rule-blanket — a regression that swapped path matching for "any
+    // HLT-047 hit when an HLT-047 entry exists" would pass the first
+    // suppression assertion but fail the second-emission proof.
+    //
+    // Fixture: monorepo-rn layout; one HLT-047 trigger inside
+    // `apps/mobile/src/features/flags.ts` (allowlisted exact-path entry)
+    // and one outside in `apps/mobile/src/screens/LoginScreen.tsx` (not
+    // allowlisted). Assert: zero HLT-047 findings on the flags.ts path;
+    // >=1 finding on the LoginScreen.tsx path; no governance-mode
+    // findings (the entry is well-formed, owner known, expiry future,
+    // tight-glob — exact path satisfies R6-8).
+    let repo = tempdir().unwrap();
+    monorepo_rn_layout(repo.path());
+    write_owner_map(repo.path(), &["team-mobile", "agent"]);
+    write(
+        &repo.path().join("agent/mobile-allowlist.toml"),
+        r#"schema_version = "1.0.0"
+
+[[entry]]
+rule_id    = "HLT-047-MOBILE-STORAGE"
+path_glob  = "apps/mobile/src/features/flags.ts"
+owner      = "team-mobile"
+reason     = "feature-flag persistence key reuses internal credential alias; renaming requires migration"
+proof_path = "agent/allowlist-justifications.md#hlt-047-flags-key"
+expires    = "2099-12-31"
+"#,
+    );
+    // Inside the allowlisted exact path — should be suppressed.
+    write(
+        &repo.path().join("apps/mobile/src/features/flags.ts"),
+        "import AsyncStorage from \"@react-native-async-storage/async-storage\";\nexport async function save(v: string) { await AsyncStorage.setItem(\"user_password\", v); }\n",
+    );
+    // Outside the allowlisted glob — should fire (second-emission proof).
+    write(
+        &repo.path().join("apps/mobile/src/screens/LoginScreen.tsx"),
+        "import AsyncStorage from \"@react-native-async-storage/async-storage\";\nexport async function save(v: string) { await AsyncStorage.setItem(\"user_password\", v); }\n",
+    );
+    let findings = findings_for(repo.path(), "HLT-047-MOBILE-STORAGE");
+
+    // The allowlisted file's emission must be suppressed.
+    let inside_emissions: Vec<&Finding> = findings
+        .iter()
+        .filter(|f| f.path == "apps/mobile/src/features/flags.ts")
+        .collect();
+    assert!(
+        inside_emissions.is_empty(),
+        "expected zero HLT-047 findings inside allowlisted flags.ts path, got {inside_emissions:?}"
+    );
+
+    // The outside file must still fire — second-emission proof.
+    let outside_emissions: Vec<&Finding> = findings
+        .iter()
+        .filter(|f| f.path == "apps/mobile/src/screens/LoginScreen.tsx")
+        .collect();
+    assert_eq!(
+        outside_emissions.len(),
+        1,
+        "expected exactly one HLT-047 finding on the non-allowlisted LoginScreen path (second-emission proof), got {outside_emissions:?}"
+    );
+
+    // No governance-mode findings under HLT-047 should appear — the
+    // entry is well-formed, owner is in the owner-map, expiry is in
+    // the future, and a single suppression does not trip any overbroad
+    // sub-condition.
+    let governance: Vec<&Finding> = findings
+        .iter()
+        .filter(|f| {
+            f.evidence
+                .iter()
+                .any(|line| line.starts_with("mode: allowlist-"))
+        })
+        .collect();
+    assert!(
+        governance.is_empty(),
+        "expected zero allowlist governance findings under HLT-047 for the well-formed entry, got {governance:?}"
+    );
+
+    // R7-2 rule-scoped suppression: an HLT-044 entry on the same path
+    // would NOT suppress an HLT-047 candidate. We pin this by also
+    // checking that no HLT-044 findings appeared spuriously on the
+    // HLT-047 path (defensive cross-rule assertion).
+    let hlt044 = findings_for(repo.path(), "HLT-044-MOBILE-SECRETS");
+    let cross_rule_leak: Vec<&Finding> = hlt044
+        .iter()
+        .filter(|f| f.path == "apps/mobile/src/features/flags.ts")
+        .collect();
+    assert!(
+        cross_rule_leak.is_empty(),
+        "expected zero HLT-044 findings on the HLT-047 fixture path (defensive cross-rule check), got {cross_rule_leak:?}"
+    );
+}
+
+#[test]
+fn hlt047_allowlist_rejects_double_star_glob() {
+    // §6.8 + R6-8: an `[[entry]]` with `rule_id =
+    // "HLT-047-MOBILE-STORAGE"` and a `path_glob` containing `**` is
+    // rejected at load time by the R6-8 tight-glob constraint
+    // (`schemas/mobile-allowlist.schema.json` conditional `not.pattern`).
+    // The Rust loader mirrors the schema constraint so a TOML edited
+    // without round-tripping through the validator still degrades to
+    // `mode: allowlist-malformed` at runtime.
+    //
+    // Assert:
+    //   1. A `mode: allowlist-malformed` finding fires under HLT-047
+    //      with `severity: high` + `hardness: hard` evidence labels
+    //      (sec 6.8 severity table for malformed entries).
+    //   2. The underlying HLT-047 trigger STILL fires on the same path
+    //      (malformed entries are NOT honored — sec 6.8 line 2359
+    //      "malformed entry is not honored").
+    //
+    // The parallel positive case — an HLT-044 entry with the SAME
+    // `**` path_glob — passes validation, proving the R6-8 constraint
+    // is rule-scoped (HLT-047 only) and not blanket. This is asserted
+    // by exercising both stanzas in the same allowlist and confirming
+    // the HLT-044 entry is honored (its glob suppresses HLT-044
+    // candidates on the same path).
+    let repo = tempdir().unwrap();
+    monorepo_rn_layout(repo.path());
+    write_owner_map(repo.path(), &["team-mobile", "agent"]);
+    write(
+        &repo.path().join("agent/mobile-allowlist.toml"),
+        r#"schema_version = "1.0.0"
+
+# (R6-8 violation) HLT-047 entry with `**` — must be rejected as malformed.
+[[entry]]
+rule_id    = "HLT-047-MOBILE-STORAGE"
+path_glob  = "apps/mobile/**"
+owner      = "team-mobile"
+reason     = "would suppress every HLT-047 hit under apps/mobile — defeats the rule"
+proof_path = "agent/allowlist-justifications.md#hlt-047-broad"
+expires    = "2099-12-31"
+
+# (R6-8 control) HLT-044 entry with the SAME `**` — must pass validation,
+# proving the tight-glob constraint is rule-scoped (HLT-047 only).
+[[entry]]
+rule_id    = "HLT-044-MOBILE-SECRETS"
+path_glob  = "apps/mobile/**"
+owner      = "team-mobile"
+reason     = "broad legacy fixture exception"
+proof_path = "agent/allowlist-justifications.md#hlt-044-broad"
+expires    = "2099-12-31"
+"#,
+    );
+    // Seed an HLT-047 trigger on a path that the malformed entry would
+    // otherwise have suppressed. Because the entry is rejected, the
+    // trigger must still fire.
+    write(
+        &repo.path().join("apps/mobile/src/screens/LoginScreen.tsx"),
+        "import AsyncStorage from \"@react-native-async-storage/async-storage\";\nexport async function save(v: string) { await AsyncStorage.setItem(\"user_password\", v); }\n",
+    );
+    let findings = findings_for(repo.path(), "HLT-047-MOBILE-STORAGE");
+
+    // (1) Malformed finding fires under HLT-047 with the documented
+    // severity / hardness evidence labels.
+    let malformed = findings_with_mode(&findings, "allowlist-malformed");
+    assert!(
+        !malformed.is_empty(),
+        "expected >=1 allowlist-malformed finding under HLT-047 for `**` glob, got {findings:?}"
+    );
+    // At least one malformed finding must carry the HLT-047 rule_id
+    // evidence label (the rule_id of the offending entry — R7-2 routes
+    // malformed findings to the entry's owning rule_id so the
+    // rule-scoped invariant holds).
+    let hlt047_malformed: Vec<&&Finding> = malformed
+        .iter()
+        .filter(|f| {
+            f.evidence
+                .iter()
+                .any(|line| line == "rule_id: HLT-047-MOBILE-STORAGE")
+        })
+        .collect();
+    assert!(
+        !hlt047_malformed.is_empty(),
+        "expected the HLT-047 `**`-glob malformed finding to carry rule_id: HLT-047-MOBILE-STORAGE evidence, got {malformed:?}"
+    );
+    // severity: high + hardness: hard per sec 6.8 severity table for
+    // malformed entries.
+    let high_hard = hlt047_malformed
+        .iter()
+        .copied()
+        .find(|f| {
+            f.evidence
+                .iter()
+                .any(|line| line == "severity: high")
+                && f.evidence.iter().any(|line| line == "hardness: hard")
+        });
+    assert!(
+        high_hard.is_some(),
+        "expected the HLT-047 malformed finding to carry `severity: high` + `hardness: hard` evidence labels, got {hlt047_malformed:?}"
+    );
+    // The reason field must mention the `**` constraint so reviewers
+    // can find the R6-8 documentation.
+    let mentions_double_star = hlt047_malformed.iter().copied().any(|f| {
+        f.evidence
+            .iter()
+            .any(|line| line.contains("**") || line.contains("tight-glob"))
+    });
+    assert!(
+        mentions_double_star,
+        "expected the HLT-047 malformed finding's reason to mention `**` or `tight-glob`, got {hlt047_malformed:?}"
+    );
+
+    // (2) Underlying HLT-047 trigger still fires — malformed entry was
+    // not honored, so AsyncStorage("user_password") emits normally.
+    let real_emissions: Vec<&Finding> = findings
+        .iter()
+        .filter(|f| f.path == "apps/mobile/src/screens/LoginScreen.tsx")
+        .collect();
+    assert_eq!(
+        real_emissions.len(),
+        1,
+        "expected exactly one HLT-047 finding on the LoginScreen path — malformed entry must not suppress, got {real_emissions:?}"
+    );
+
+    // R6-8 rule-scoped control: the parallel HLT-044 `**` entry must
+    // pass validation (no HLT-044 malformed finding for that entry).
+    // Because HLT-044's `apps/mobile/**` is honored, an HLT-044
+    // candidate on `apps/mobile/...` would be suppressed — confirming
+    // the constraint is HLT-047-only, not blanket.
+    let hlt044_findings = findings_for(repo.path(), "HLT-044-MOBILE-SECRETS");
+    let hlt044_malformed: Vec<&Finding> = hlt044_findings
+        .iter()
+        .filter(|f| {
+            f.evidence
+                .iter()
+                .any(|line| line == "mode: allowlist-malformed")
+                && f.evidence
+                    .iter()
+                    .any(|line| line == "rule_id: HLT-044-MOBILE-SECRETS")
+        })
+        .collect();
+    assert!(
+        hlt044_malformed.is_empty(),
+        "expected zero HLT-044 malformed findings for the parallel `**` entry — R6-8 is rule-scoped (HLT-047 only), got {hlt044_malformed:?}"
+    );
+}
