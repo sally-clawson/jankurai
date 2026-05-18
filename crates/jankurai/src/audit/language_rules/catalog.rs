@@ -117,7 +117,10 @@ pub fn all() -> &'static [LanguageRule] {
         // single registration covers both rules from the iOS half.
         rules.extend_from_slice(crate::audit::language_rules::mobile_ios::catalog());
         rules.extend_from_slice(crate::audit::language_rules::mobile_android::catalog());
-        rules.extend_from_slice(crate::audit::language_rules::mobile_expo::catalog());
+        // Expo `app.json` half of HLT-045 lives in `mobile_common`
+        // per plan §6.1 line 608-609 (resolved by bead jk-5oc.2 Option A
+        // — collapse `mobile_expo.rs` back into `mobile_common.rs`).
+        rules.extend_from_slice(crate::audit::language_rules::mobile_common::expo_permissions_catalog());
         // HLT-048-MOBILE-NATIVE-ARCH (sub-commit 4f) and HLT-051-MOBILE-A11Y
         // (bead jk-369.16) both ship in mobile_rn::catalog().
         rules.extend_from_slice(crate::audit::language_rules::mobile_rn::catalog());
