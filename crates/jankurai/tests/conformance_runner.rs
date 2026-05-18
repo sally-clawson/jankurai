@@ -182,7 +182,11 @@ fn mobile_secrets_fail_emits_hlt044_without_doubling_hlt010() {
     let conformance = build_report(&args).expect("build conformance report");
     let result = fixture_result(&conformance, "mobile-secrets-fail");
     assert_eq!(result.observed_audit_decision, "block");
-    assert!(observed_rule(&conformance, "mobile-secrets-fail", "HLT-044-MOBILE-SECRETS"));
+    assert!(observed_rule(
+        &conformance,
+        "mobile-secrets-fail",
+        "HLT-044-MOBILE-SECRETS"
+    ));
 }
 
 #[test]

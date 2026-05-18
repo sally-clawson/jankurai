@@ -1918,7 +1918,9 @@ fn coverage_finding_to_score_finding(finding: &CoverageFinding) -> Finding {
         check_id: format!("{rule_id}:coverage-evidence"),
         hardness: hardness_for_severity(severity).into(),
         confidence: confidence_label_for_value(
-            finding.confidence.max(coverage_confidence_for_severity(severity)),
+            finding
+                .confidence
+                .max(coverage_confidence_for_severity(severity)),
         )
         .into(),
         evidence_kind: evidence_kind.into(),

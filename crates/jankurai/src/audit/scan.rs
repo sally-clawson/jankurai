@@ -1503,12 +1503,12 @@ fn bundle_size_baseline_has_native_shape(content: &str) -> bool {
             .and_then(|v| v.as_str())
             .map(|p| p == "ios" || p == "android")
             .unwrap_or(false)
-        && value
-            .get("captured_at")
-            .and_then(|v| v.as_str())
-            .is_some()
+        && value.get("captured_at").and_then(|v| v.as_str()).is_some()
         && value.get("total_bytes").and_then(|v| v.as_i64()).is_some()
-        && value.get("top_modules").and_then(|v| v.as_array()).is_some()
+        && value
+            .get("top_modules")
+            .and_then(|v| v.as_array())
+            .is_some()
         && value
             .get("not_applicable")
             .and_then(|v| v.as_bool())

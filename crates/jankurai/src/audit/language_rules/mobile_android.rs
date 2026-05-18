@@ -621,7 +621,9 @@ mod tests {
 
     #[test]
     fn android_manifest_path_classifier_rejects_examples_and_build_artifacts() {
-        assert!(!is_android_manifest_path("docs/android/AndroidManifest.xml"));
+        assert!(!is_android_manifest_path(
+            "docs/android/AndroidManifest.xml"
+        ));
         assert!(!is_android_manifest_path(
             "android/app/build/intermediates/merged_manifests/AndroidManifest.xml"
         ));
@@ -664,7 +666,9 @@ mod tests {
     #[test]
     fn assetlinks_path_classifier_rejects_examples_and_build_artifacts() {
         assert!(!is_assetlinks_json_path("docs/.well-known/assetlinks.json"));
-        assert!(!is_assetlinks_json_path("paper/.well-known/assetlinks.json"));
+        assert!(!is_assetlinks_json_path(
+            "paper/.well-known/assetlinks.json"
+        ));
         assert!(!is_assetlinks_json_path(
             "node_modules/some-dep/.well-known/assetlinks.json"
         ));
@@ -672,9 +676,7 @@ mod tests {
             "apps/mobile/android/build/intermediates/.well-known/assetlinks.json"
         ));
         // Adjacent files with similar names do not classify.
-        assert!(!is_assetlinks_json_path(
-            ".well-known/assetlinks.json.bak"
-        ));
+        assert!(!is_assetlinks_json_path(".well-known/assetlinks.json.bak"));
         // A stray assetlinks.json outside `.well-known/` does not classify.
         assert!(!is_assetlinks_json_path("apps/mobile/assetlinks.json"));
     }

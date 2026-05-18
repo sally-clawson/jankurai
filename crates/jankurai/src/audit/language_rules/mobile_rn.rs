@@ -60,7 +60,9 @@
 use serde_json::Value as JsonValue;
 use std::path::Path;
 
-use super::catalog::{ConfidencePolicy, Language, LanguageFinding, LanguageRule, Matcher, ProofWindow};
+use super::catalog::{
+    ConfidencePolicy, Language, LanguageFinding, LanguageRule, Matcher, ProofWindow,
+};
 use super::mobile_common::detect_mobile_surface;
 use crate::audit::helpers::AuditContext;
 
@@ -223,9 +225,8 @@ fn findings_hlt048(ctx: &AuditContext) -> Vec<LanguageFinding> {
     // schema work.
     evidence.push("mobile_platform: cross".to_string());
 
-    let problem = format!(
-        "React Native {rn_version} ships with legacy architecture or non-Hermes JS engine"
-    );
+    let problem =
+        format!("React Native {rn_version} ships with legacy architecture or non-Hermes JS engine");
 
     vec![LanguageFinding::new(
         HLT_048_RULE_ID,
@@ -658,11 +659,18 @@ export function Screen() {
 }
 "#;
         let hits = scan_a11y_gaps(src);
-        assert_eq!(hits.len(), 2, "expected two hits (Touchable + Button); got {hits:?}");
+        assert_eq!(
+            hits.len(),
+            2,
+            "expected two hits (Touchable + Button); got {hits:?}"
+        );
         let names: Vec<&str> = hits.iter().map(|h| h.element).collect();
         assert!(names.contains(&"TouchableOpacity"));
         assert!(names.contains(&"Button"));
-        assert!(!names.contains(&"Pressable"), "Pressable carries accessibilityLabel and must be silent");
+        assert!(
+            !names.contains(&"Pressable"),
+            "Pressable carries accessibilityLabel and must be silent"
+        );
     }
 
     #[test]
@@ -674,7 +682,10 @@ export function Screen() {
         <Pressables />
         "#;
         let hits = scan_a11y_gaps(src);
-        assert!(hits.is_empty(), "must not flag non-registered identifiers, got {hits:?}");
+        assert!(
+            hits.is_empty(),
+            "must not flag non-registered identifiers, got {hits:?}"
+        );
     }
 
     #[test]

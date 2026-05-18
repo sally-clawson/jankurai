@@ -268,9 +268,8 @@ fn mobile_rules_are_registered() {
         ),
     ];
     for (rule_id, category, lane, cap_key, status, docs_url) in expected.iter().copied() {
-        let rule = rules::lookup(rule_id).unwrap_or_else(|| {
-            panic!("mobile rule {rule_id} missing from registry (sec 6.6 §F)")
-        });
+        let rule = rules::lookup(rule_id)
+            .unwrap_or_else(|| panic!("mobile rule {rule_id} missing from registry (sec 6.6 §F)"));
         assert_eq!(
             rule.category, category,
             "{rule_id} category mismatch: registry says {} expected {category}",
@@ -391,7 +390,11 @@ fn bad_mobile_md_carries_remediation_subsections() {
     // its required remediation content (secure-storage bullet + fenced code
     // block) within 30 lines of the subsection's own header — the
     // "structurally coherent subsection" locality check.
-    let hlt044_pattern_classes = ["aws_access_key_id", "stripe_live_secret", "generic_high_entropy"];
+    let hlt044_pattern_classes = [
+        "aws_access_key_id",
+        "stripe_live_secret",
+        "generic_high_entropy",
+    ];
     let hlt047_pattern_classes = [
         "looks_like_credential",
         "looks_like_token",

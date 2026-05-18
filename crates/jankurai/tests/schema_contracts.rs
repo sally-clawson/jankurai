@@ -1909,7 +1909,9 @@ mod mobile_schemas {
         if let Some(Value::Bool(false)) = schema.get("additionalProperties") {
             for key in object.keys() {
                 if !defined.iter().any(|d| d == key) {
-                    return Err(format!("{path}: additional property `{key}` is not allowed"));
+                    return Err(format!(
+                        "{path}: additional property `{key}` is not allowed"
+                    ));
                 }
             }
         }
@@ -1988,12 +1990,16 @@ fn mobile_permissions_schema_parses_and_fixture_validates() {
     mini_validate(&schema, &ok).expect("well-formed mobile-permissions fixture must validate");
 
     // Negative: each of the 6 required per-entry fields missing.
-    for field in ["platform", "key", "owner", "reason", "proof_path", "expires"] {
+    for field in [
+        "platform",
+        "key",
+        "owner",
+        "reason",
+        "proof_path",
+        "expires",
+    ] {
         let mut bad = ok.clone();
-        bad["permission"][0]
-            .as_object_mut()
-            .unwrap()
-            .remove(field);
+        bad["permission"][0].as_object_mut().unwrap().remove(field);
         let err = mini_validate(&schema, &bad).expect_err(&format!(
             "removing required field `{field}` must fail validation"
         ));
@@ -2053,10 +2059,7 @@ fn bundle_size_baseline_schema_parses_and_fixture_validates() {
         schema["properties"]["total_bytes"]["minimum"],
         serde_json::json!(0)
     );
-    assert_eq!(
-        schema["properties"]["captured_at"]["format"],
-        "date-time"
-    );
+    assert_eq!(schema["properties"]["captured_at"]["format"], "date-time");
 
     let ok = serde_json::json!({
         "schema_version": "1",
@@ -2250,10 +2253,8 @@ fn mobile_allowlist_schema_parses_and_fixture_validates() {
     // exercise zero stanza-level validation. The empty-entries case is
     // explicitly part of the contract per §E1 ("Empty `permission`/`entry`
     // array (the v1 Jankurai-repo case) passes structural validation").
-    let allowlist_text =
-        fs::read_to_string(repo.join("agent/mobile-allowlist.toml")).expect(
-            "agent/mobile-allowlist.toml must exist (empty stub per sec 6.8)",
-        );
+    let allowlist_text = fs::read_to_string(repo.join("agent/mobile-allowlist.toml"))
+        .expect("agent/mobile-allowlist.toml must exist (empty stub per sec 6.8)");
     let allowlist_toml: toml::Value =
         toml::from_str(&allowlist_text).expect("agent/mobile-allowlist.toml must parse as TOML");
     let allowlist_json: serde_json::Value = serde_json::to_value(&allowlist_toml)
@@ -2266,7 +2267,8 @@ fn mobile_allowlist_schema_parses_and_fixture_validates() {
     // the stanza-level negative cases above already cover validation
     // strength, so the empty-stub pin can be relaxed.
     assert_eq!(
-        allowlist_json["schema_version"], serde_json::json!("1.0.0"),
+        allowlist_json["schema_version"],
+        serde_json::json!("1.0.0"),
         "on-Jankurai mobile-allowlist.toml must declare schema_version 1.0.0"
     );
     assert_eq!(
@@ -2327,22 +2329,26 @@ fn jankurai_baselines_currently_seeded_inert() {
         let baseline: serde_json::Value = serde_json::from_str(&text)
             .unwrap_or_else(|err| panic!("parse {}: {err}", path.display()));
         assert_eq!(
-            baseline["platform"], platform,
+            baseline["platform"],
+            platform,
             "{} platform field must match filename platform",
             path.display()
         );
         assert_eq!(
-            baseline["not_applicable"], serde_json::Value::Bool(true),
+            baseline["not_applicable"],
+            serde_json::Value::Bool(true),
             "{} must seed not_applicable=true while Jankurai has no mobile app",
             path.display()
         );
         assert_eq!(
-            baseline["total_bytes"], serde_json::json!(0),
+            baseline["total_bytes"],
+            serde_json::json!(0),
             "{} must seed total_bytes=0",
             path.display()
         );
         assert_eq!(
-            baseline["top_modules"], serde_json::json!([]),
+            baseline["top_modules"],
+            serde_json::json!([]),
             "{} must seed top_modules=[]",
             path.display()
         );

@@ -1048,8 +1048,7 @@ fn build_findings(
         // mobile paths (sec 6.6 §C part 3): only the high-entropy-prefix
         // branch is the "shared secret-pattern" that double-emits.
         let hits = scan::secret_hits(ctx);
-        let mobile_surface =
-            language_rules::mobile_common::detect_mobile_surface(&ctx.root, None);
+        let mobile_surface = language_rules::mobile_common::detect_mobile_surface(&ctx.root, None);
         let surface_gates_hlt044 =
             language_rules::mobile_common::mobile_surface_satisfies_hlt044_gate(&mobile_surface);
         let first_hlt010 = hits.iter().find(|hit| {
@@ -1059,9 +1058,7 @@ fn build_findings(
             let path = std::path::Path::new(&hit.path);
             let is_mobile_path = mobile_surface.is_mobile_path(path);
             let is_high_entropy_prefix =
-                language_rules::mobile_common::line_has_high_entropy_secret_prefix(
-                    &hit.text,
-                );
+                language_rules::mobile_common::line_has_high_entropy_secret_prefix(&hit.text);
             // Mobile path + high-entropy-prefix branch → HLT-044 only.
             // Mobile path + non-prefix branch (assignment-keyword, JWT) →
             // HLT-010 still fires (sec 6.6 §C part 3).

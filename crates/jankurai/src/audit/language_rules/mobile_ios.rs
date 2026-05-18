@@ -396,8 +396,7 @@ fn is_apple_app_site_association_path(rel_path: &str) -> bool {
     let normalized = rel_path.replace('\\', "/");
     let lower = normalized.to_ascii_lowercase();
     let basename = lower.rsplit('/').next().unwrap_or(lower.as_str());
-    if basename != "apple-app-site-association" && basename != "apple-app-site-association.json"
-    {
+    if basename != "apple-app-site-association" && basename != "apple-app-site-association.json" {
         return false;
     }
     if lower.starts_with("docs/")
@@ -894,18 +893,14 @@ fn find_seq(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     if needle.is_empty() {
         return Some(0);
     }
-    haystack
-        .windows(needle.len())
-        .position(|w| w == needle)
+    haystack.windows(needle.len()).position(|w| w == needle)
 }
 
 fn rfind_seq(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     if needle.is_empty() {
         return Some(haystack.len());
     }
-    haystack
-        .windows(needle.len())
-        .rposition(|w| w == needle)
+    haystack.windows(needle.len()).rposition(|w| w == needle)
 }
 
 fn starts_with(haystack: &[u8], needle: &[u8]) -> bool {
@@ -935,7 +930,9 @@ mod tests {
     fn info_plist_path_classifier_rejects_examples_and_build_artifacts() {
         assert!(!is_info_plist_path("docs/ios/Info.plist"));
         assert!(!is_info_plist_path("paper/Info.plist"));
-        assert!(!is_info_plist_path("apps/mobile/ios/build/Foo.framework/Info.plist"));
+        assert!(!is_info_plist_path(
+            "apps/mobile/ios/build/Foo.framework/Info.plist"
+        ));
         assert!(!is_info_plist_path("crates/jankurai/Info.plist"));
         // Non-iOS plist (e.g. Android resource asset) does not classify as iOS.
         assert!(!is_info_plist_path("apps/mobile/android/Info.plist"));
@@ -1063,9 +1060,7 @@ mod tests {
         assert!(!is_apple_app_site_association_path(
             ".well-known/apple-app-site-association.bak"
         ));
-        assert!(!is_apple_app_site_association_path(
-            "AndroidManifest.xml"
-        ));
+        assert!(!is_apple_app_site_association_path("AndroidManifest.xml"));
     }
 
     // Per-detector summary per sec 10 sub-commit invariant: a single
