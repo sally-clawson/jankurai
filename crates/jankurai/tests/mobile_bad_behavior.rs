@@ -34,6 +34,7 @@ pub const REGISTERED_MOBILE_IDS: &[&str] = &[
     "HLT-048-MOBILE-NATIVE-ARCH",
     "HLT-049-MOBILE-BUNDLE-SIZE",
     "HLT-050-MOBILE-DEEPLINK-TRUST",
+    "HLT-051-MOBILE-A11Y",
 ];
 
 fn write(path: &Path, text: &str) {
@@ -1384,6 +1385,10 @@ fn hlt045_expo_subcase_fires_on_app_json_with_cross_platform() {
         only.evidence
     );
 }
+// ---- HLT-048 native-arch helpers (sec 3 + bead jk-369.11 — 4.6) ----------
+//
+// HLT-048-MOBILE-NATIVE-ARCH: fires on React Native >= 0.82 declared in
+// `package.json` AND either the New Architecture disabled or a non-Hermes JS
 // engine (`expo.jsEngine != "hermes"` / omitted). Required-field gate:
 // `has_rn`. mobile_platform maps to `"cross"` (sec 6.6 line 1630).
 
@@ -1412,6 +1417,33 @@ fn rn_bare_layout_v0_82(repo: &Path) {
     write(
         &repo.join("android/AndroidManifest.xml"),
         "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<manifest/>\n",
+    );
+}
+
+// ---- HLT-051 accessibility-label helpers (sec 3 + bead jk-369.16, 4.10) ---
+//
+// Heuristic `accessibilityLabel` coverage on RN screens. Gates on
+// `MobileSurface::has_rn` (NOT plain web React — sec 6.1 line 717-721).
+// hardness=soft, confidence=medium per the heuristic contract.
+
+/// Pure web-React layout (`react` but NOT `react-native`). The §B
+/// `surface_detection_table` row for web-react asserts `has_rn == false`,
+/// so HLT-051 (which gates on `has_rn`) must stay silent even when the
+/// JSX clearly omits `accessibilityLabel`. This is the canonical "not
+/// every React project is RN" regression guard.
+fn web_react_layout(repo: &Path) {
+    write(
+        &repo.join("package.json"),
+        r#"{
+  "name": "webapp",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "react": "18.2.0",
+    "react-dom": "18.2.0"
+  }
+}
+"#,
     );
 }
 
@@ -1597,6 +1629,68 @@ fn mobile_native_arch_findings_set_mobile_platform_cross_when_applicable() {
             .iter()
             .any(|line| line == "mobile_platform: cross"),
         "evidence missing `mobile_platform: cross` label: {:?}",
+        first.evidence
+    );
+}
+
+#[test]
+fn hlt051_risky_fixtures_emit_findings_on_rn_screen_missing_accessibility_label() {
+    // §C `mobile_<rule>_risky_fixtures_emit_<HLT>_findings` row for HLT-051.
+    // RN screen ships an interactive `TouchableOpacity` without
+    // `accessibilityLabel`. The advisory fires at severity-low / hardness-
+    // soft / confidence-medium per sec 3.
+    let repo = tempdir().unwrap();
+    rn_bare_layout(repo.path());
+    write(
+        &repo.path().join("src/screens/CheckoutScreen.tsx"),
+        r#"import { TouchableOpacity } from 'react-native';
+export function CheckoutScreen({ onPay }) {
+  return (
+    <TouchableOpacity onPress={onPay}>
+      <Text>Pay now</Text>
+    </TouchableOpacity>
+  );
+}
+"#,
+    );
+
+    let findings = findings_for(repo.path(), "HLT-051-MOBILE-A11Y");
+    assert!(
+        !findings.is_empty(),
+        "expected >= 1 HLT-051 finding on RN screen missing accessibilityLabel, got {findings:?}"
+    );
+    let first = &findings[0];
+    assert_eq!(first.rule_id.as_deref(), Some("HLT-051-MOBILE-A11Y"));
+    assert_eq!(first.check_id, "HLT-051-MOBILE-A11Y:a11y");
+    assert_eq!(first.path, "src/screens/CheckoutScreen.tsx");
+    assert_eq!(first.severity, "low");
+    assert_eq!(first.hardness, "soft");
+    assert_eq!(first.confidence, "medium");
+    assert!(
+        first
+            .evidence
+            .iter()
+            .any(|line| line == "element: TouchableOpacity"),
+        "evidence must carry element: TouchableOpacity, got {:?}",
+        first.evidence
+    );
+    // Per sec 3 the heuristic explicitly pins its hardness/confidence in
+    // the evidence label set so a regression that demotes the rule to
+    // "hard" is caught at the test boundary.
+    assert!(
+        first
+            .evidence
+            .iter()
+            .any(|line| line == "hardness: soft"),
+        "evidence must carry hardness: soft, got {:?}",
+        first.evidence
+    );
+    assert!(
+        first
+            .evidence
+            .iter()
+            .any(|line| line == "confidence: medium"),
+        "evidence must carry confidence: medium, got {:?}",
         first.evidence
     );
 }
@@ -2462,6 +2556,36 @@ expires    = "2099-12-31"
 }
 
 #[test]
+fn hlt051_safe_near_miss_with_explicit_accessibility_label_emits_zero_findings() {
+    // §C `mobile_<rule>_safe_variant_with_near_miss_emits_no_<HLT>_findings`
+    // row for HLT-051. Same RN-bare layout, same interactive primitives,
+    // but every interactive element exposes an explicit
+    // `accessibilityLabel`. The advisory must stay silent.
+    let repo = tempdir().unwrap();
+    rn_bare_layout(repo.path());
+    write(
+        &repo.path().join("src/screens/LabeledScreen.tsx"),
+        r#"import { TouchableOpacity, Pressable, Button } from 'react-native';
+export function LabeledScreen({ onPay, onCancel, onSubmit }) {
+  return (
+    <>
+      <TouchableOpacity accessibilityLabel="pay now" onPress={onPay} />
+      <Pressable accessibilityLabel="cancel" onPress={onCancel} />
+      <Button accessibilityLabel="submit" title="Submit" onPress={onSubmit} />
+    </>
+  );
+}
+"#,
+    );
+
+    let findings = findings_for(repo.path(), "HLT-051-MOBILE-A11Y");
+    assert!(
+        findings.is_empty(),
+        "expected zero HLT-051 findings on fully-labeled RN screen, got {findings:?}"
+    );
+}
+
+#[test]
 fn hlt045_mobile_permissions_fail_fixture_pins_all_five_tuples() {
     // §H per-tuple presence assertions on the
     // `conformance/fixtures/mobile-permissions-fail/` fixture per sec
@@ -2661,4 +2785,37 @@ fn hlt049_mobile_bundle_size_findings_set_mobile_platform_android_when_applicabl
         "check_id should encode rule_id + category"
     );
     assert_eq!(first.path, "agent/baselines/current.bundle-size.android.json");
+}
+
+#[test]
+fn hlt051_plain_web_react_does_not_fire_because_has_rn_is_false() {
+    // §B + bead jk-369.16 explicit acceptance criterion: HLT-051 gates on
+    // `MobileSurface::has_rn` (react-native in package.json
+    // dependencies/devDependencies). A pure web-React project (`react` +
+    // `react-dom`, no `react-native`) MUST NOT fire HLT-051 even when JSX
+    // clearly omits `accessibilityLabel`. This pins the documented
+    // narrower-than-"any React" gate so a regression like
+    // `surface.has_rn = package_json_has_react(...)` is caught here.
+    let repo = tempdir().unwrap();
+    web_react_layout(repo.path());
+    // Same JSX as the risky-fixtures case, but lives under `src/` of a
+    // web-react project — no ios/, no android/, no react-native dep.
+    write(
+        &repo.path().join("src/CheckoutPage.tsx"),
+        r#"import { TouchableOpacity } from 'some-rn-shim';
+export function CheckoutPage({ onPay }) {
+  return (
+    <TouchableOpacity onPress={onPay}>
+      <span>Pay now</span>
+    </TouchableOpacity>
+  );
+}
+"#,
+    );
+
+    let findings = findings_for(repo.path(), "HLT-051-MOBILE-A11Y");
+    assert!(
+        findings.is_empty(),
+        "expected zero HLT-051 findings on plain web-React (has_rn == false), got {findings:?}"
+    );
 }

@@ -218,8 +218,9 @@ fn rule_count_matches_expected() {
     // plus HLT-050-MOBILE-DEEPLINK-TRUST (iOS half, jk-369.15, sub-commit
     // 4i.a) the canonical mobile family brings the rule total to 49. Adding
     // HLT-049-MOBILE-BUNDLE-SIZE (sub-commit 4g, bead jk-369.12) lifts it
-    // to 50.
-    assert_eq!(rules::all().len(), 50, "Expected exactly 50 stable rules");
+    // to 50, then HLT-051-MOBILE-A11Y (sub-commit 4i, bead jk-369.16) lifts
+    // it to 51.
+    assert_eq!(rules::all().len(), 51, "Expected exactly 51 stable rules");
 }
 
 #[test]

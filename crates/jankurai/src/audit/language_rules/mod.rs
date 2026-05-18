@@ -61,6 +61,10 @@ pub fn findings(ctx: &AuditContext) -> Vec<LanguageFinding> {
     out.extend(mobile_ios::findings(ctx));
     out.extend(mobile_android::findings(ctx));
     out.extend(mobile_expo::findings(ctx));
+    // HLT-048-MOBILE-NATIVE-ARCH (sub-commit 4f) and HLT-051-MOBILE-A11Y
+    // heuristic (sub-commit 4i / bead jk-369.16) both live in mobile_rn::findings().
+    // Each gates internally on `MobileSurface::has_rn` so plain web React
+    // projects (react without react-native) stay silent.
     out.extend(mobile_rn::findings(ctx));
     // HLT-045 governance modes per bead jk-blv (4.3b): overdue-expires,
     // unknown-owner, and the owner-map-absent advisory. These ride on

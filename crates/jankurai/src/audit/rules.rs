@@ -1142,6 +1142,43 @@ pub const RULES: &[RuleSpec] = &[
         // §3 v1 downgrade: confidence medium (presence-only, not validity).
         confidence_policy: ConfidencePolicy::Medium,
     },
+    // HLT-051 lands per mobile_app_support_plan.md sec 3 + sec 10 sub-commit 4i
+    // (bead jk-369.16 — 4.10). Heuristic accessibility-label coverage on React
+    // Native screens: interactive primitives (`TouchableOpacity`, `Pressable`,
+    // `Button`, `TouchableHighlight`, `TouchableWithoutFeedback`,
+    // `TouchableNativeFeedback`) used without an `accessibilityLabel` prop on
+    // an RN surface (`MobileSurface::has_rn == true`, NOT plain web React) fire
+    // this rule at the documented advisory severity (`low` / `soft` / medium
+    // confidence per the heuristic-soft contract). The rule is intentionally a
+    // soft signal: false positives are possible (label set on a parent
+    // wrapper, label sourced from a translation function the AST scan cannot
+    // resolve) and the remediation is "expose an accessibilityLabel" rather
+    // than a hard-block correctness issue.
+    RuleSpec {
+        id: "HLT-051-MOBILE-A11Y",
+        name: "Mobile RN screen lacks accessibilityLabel coverage on interactive elements",
+        category: "a11y",
+        tlr: "Accessibility, mobile-rn",
+        lane: "fast",
+        docs_url: "docs/BAD_RN.md",
+        owner_hint: "@neverhuman",
+        evidence_kind: "repository-scan",
+        severity: "low",
+        repairable: true,
+        repair_eligibility: RepairEligibility::AgentAssisted,
+        repair_risk: RepairRisk::Low,
+        repair_reason:
+            "adding an accessibilityLabel is a localized JSX edit; reviewers still need to confirm the label text reads correctly on platform screen readers",
+        status: RuleStatus::Stable,
+        standard_section: "Mobile A11y",
+        // Heuristic rule: no rolled-up cap. A11y coverage gaps are dimension-
+        // driven and surface through the per-screen advisory rollup.
+        cap_key: None,
+        // Heuristic — false positives are real (label sourced from i18n
+        // helper, parent-wrapper labels), confidence floor sits at Medium per
+        // mobile_app_support_plan.md sec 3.
+        confidence_policy: ConfidencePolicy::Medium,
+    },
 ];
 
 pub fn all() -> &'static [RuleSpec] {
