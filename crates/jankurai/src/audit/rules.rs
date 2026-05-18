@@ -953,6 +953,34 @@ pub const RULES: &[RuleSpec] = &[
         cap_key: Some("secret-like-content-detected"),
         confidence_policy: ConfidencePolicy::High,
     },
+    // HLT-047 lands per mobile_app_support_plan.md sec 10 sub-commit 4a /
+    // sec 7.1 storage-key pattern enumeration. Storage-key detector consumes
+    // AsyncStorage / UserDefaults / SharedPreferences / SQLite column names
+    // and classifies each against the four §7.1 patterns
+    // (credential -> token -> session -> pii, first-match-wins). Gated through
+    // `MobileSurface` (`has_rn OR has_ios_target OR has_android_target`).
+    RuleSpec {
+        id: "HLT-047-MOBILE-STORAGE",
+        name: "Mobile storage key looks like credential, token, session, or PII material",
+        category: "security",
+        tlr: "Security, secrets, agency",
+        lane: "security",
+        docs_url: "docs/BAD_MOBILE.md",
+        owner_hint: "@neverhuman",
+        evidence_kind: "repository-scan",
+        severity: "high",
+        repairable: true,
+        repair_eligibility: RepairEligibility::NeverAuto,
+        repair_risk: RepairRisk::High,
+        repair_reason:
+            "storage-key leaks of credentials/tokens/PII require human-led rotation, secure-store migration, and review",
+        status: RuleStatus::Stable,
+        standard_section: "Mobile Storage",
+        // Distinct cap_key from HLT-044/HLT-010 — storage-key classification
+        // is a different signal class from raw secret-pattern matches.
+        cap_key: Some("mobile-storage-key-sensitive"),
+        confidence_policy: ConfidencePolicy::High,
+    },
 ];
 
 pub fn all() -> &'static [RuleSpec] {

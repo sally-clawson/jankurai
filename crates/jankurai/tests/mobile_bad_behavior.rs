@@ -23,7 +23,8 @@ use tempfile::tempdir;
 /// against `mobile_*.rs::catalog()` does not pollute the library's
 /// public API surface for a test-only constant (sec 10.1 lines
 /// 3249-3266).
-pub const REGISTERED_MOBILE_IDS: &[&str] = &["HLT-044-MOBILE-SECRETS"];
+pub const REGISTERED_MOBILE_IDS: &[&str] =
+    &["HLT-044-MOBILE-SECRETS", "HLT-047-MOBILE-STORAGE"];
 
 fn write(path: &Path, text: &str) {
     if let Some(parent) = path.parent() {
@@ -123,14 +124,18 @@ fn registered_mobile_ids_is_sorted() {
 #[test]
 fn mobile_catalog_entries_reference_stable_hlt_rules() {
     // Per sec 6.6 §C `mobile_catalog_entries_reference_stable_hlt_rules`:
-    // the union of `hlt_rule_id` across `mobile_common::catalog()` (and,
-    // mid-branch, `mobile_rn`/`mobile_ios`/`mobile_android` once they
-    // start carrying entries) must equal `REGISTERED_MOBILE_IDS` exactly.
-    // At sub-commit 4b only `mobile_common::catalog()` ships the HLT-044
-    // entry.
+    // the union of `hlt_rule_id` across `mobile_common::catalog()` /
+    // `mobile_common::storage_catalog()` (and, mid-branch,
+    // `mobile_rn`/`mobile_ios`/`mobile_android` once they start
+    // carrying entries) must equal `REGISTERED_MOBILE_IDS` exactly. At
+    // sub-commit 4a `mobile_common::catalog()` ships the HLT-044 entry
+    // and `mobile_common::storage_catalog()` ships the HLT-047 entry.
     use std::collections::BTreeSet;
     let mut union: BTreeSet<&'static str> = BTreeSet::new();
     for rule in mobile_common::catalog() {
+        union.insert(rule.hlt_rule_id);
+    }
+    for rule in mobile_common::storage_catalog() {
         union.insert(rule.hlt_rule_id);
     }
     let expected: BTreeSet<&'static str> = REGISTERED_MOBILE_IDS.iter().copied().collect();
@@ -877,5 +882,232 @@ fn hlt044_allowlist_absent_file_emits_no_findings() {
     assert!(
         governance.is_empty(),
         "expected zero allowlist governance findings when file is absent, got {governance:?}"
+    );
+}
+
+// ---- HLT-047-MOBILE-STORAGE detector tests (sec 7.1) ----------------------
+//
+// Sub-commit 4a per docs/decisions/mobile_app_support_plan.md sec 10 +
+// §7.1 storage-key pattern enumeration. Mirrors the HLT-044 row shape
+// from sec 6.6 §C: risky-fixtures-emit, safe-near-miss-emits-zero,
+// mobile_platform=='cross' check, pattern-dispatch-order pin, and the
+// §7.1 redaction-substring sweep.
+
+#[test]
+fn mobile_storage_risky_fixtures_emit_hlt047_findings() {
+    // §C `mobile_<rule>_risky_fixtures_emit_<HLT>_findings` row for
+    // HLT-047. Mirrors the HLT-044 row: assert `>= 1` HLT-047 finding
+    // fires on a synthesised RN-source fixture containing a
+    // credential-named AsyncStorage key. The monorepo layout is
+    // required so `is_mobile_path("apps/mobile/src/screens/...")`
+    // returns true (sec 6.1 lines 745-755).
+    let repo = tempdir().unwrap();
+    monorepo_rn_layout(repo.path());
+    write(
+        &repo.path().join("apps/mobile/src/screens/LoginScreen.tsx"),
+        "// HLT-047 trigger: credential-named AsyncStorage key.\nimport AsyncStorage from \"@react-native-async-storage/async-storage\";\nexport async function save(v: string) { await AsyncStorage.setItem(\"user_password\", v); }\n",
+    );
+
+    let findings = findings_for(repo.path(), "HLT-047-MOBILE-STORAGE");
+    assert!(
+        !findings.is_empty(),
+        "expected >= 1 HLT-047 finding, got {findings:?}"
+    );
+    let first = &findings[0];
+    assert_eq!(
+        first.check_id, "HLT-047-MOBILE-STORAGE:security",
+        "check_id should encode rule and category"
+    );
+    assert_eq!(first.path, "apps/mobile/src/screens/LoginScreen.tsx");
+    // Sec 7.1 redaction contract: evidence carries pattern-id + bytes,
+    // never the matched substring.
+    assert!(
+        first
+            .evidence
+            .iter()
+            .any(|line| line.starts_with("storage-key-pattern: ")),
+        "evidence missing `storage-key-pattern: <id>` entry: {:?}",
+        first.evidence
+    );
+    assert!(
+        first.evidence.iter().any(|line| line.starts_with("bytes: ")),
+        "evidence missing `bytes: <start>-<end>` entry: {:?}",
+        first.evidence
+    );
+    // Pattern classification: `user_password` -> looks_like_credential
+    // (credential arm fires before token/session/pii).
+    assert!(
+        first
+            .evidence
+            .iter()
+            .any(|line| line == "storage-key-pattern: looks_like_credential"),
+        "expected looks_like_credential classification for `user_password`, got {:?}",
+        first.evidence
+    );
+}
+
+#[test]
+fn mobile_storage_safe_near_miss_with_user_pref_color_benign_key_emits_zero_hlt047() {
+    // §C `mobile_<rule>_safe_variant_with_near_miss_emits_no_<HLT>_findings`
+    // row for HLT-047 per sec 6.6 lines 1466-1468: a documented benign
+    // key (`user_pref_color`) that does not match any of the four §7.1
+    // patterns must NOT fire HLT-047. The word-boundary anchors on the
+    // four patterns close the bypass where a regression that broadened
+    // a matcher to substring search would catch `user_pref_color`.
+    let repo = tempdir().unwrap();
+    monorepo_rn_layout(repo.path());
+    write(
+        &repo.path().join("apps/mobile/src/screens/SettingsScreen.tsx"),
+        "// Near-miss: benign user-pref key, no credential/token/session/pii pattern.\nimport AsyncStorage from \"@react-native-async-storage/async-storage\";\nexport async function save(v: string) { await AsyncStorage.setItem(\"user_pref_color\", v); }\n",
+    );
+    let findings = findings_for(repo.path(), "HLT-047-MOBILE-STORAGE");
+    assert!(
+        findings.is_empty(),
+        "expected zero HLT-047 findings on benign user_pref_color key, got {findings:?}"
+    );
+}
+
+#[test]
+fn mobile_storage_findings_set_mobile_platform_cross_when_applicable() {
+    // §C `mobile_findings_set_mobile_platform_when_applicable` row for
+    // HLT-047 per sec 6.6: `HLT-047-MOBILE-STORAGE ⇒ "cross"`.
+    //
+    // The optional `mobile_platform` field is **not yet** wired through
+    // the finding builder at sub-commit 4a (lands with the schema
+    // extension in commit 2 and the per-rule wiring across 4b–4i). This
+    // test pins the *substantive* shape via two assertions that hold at
+    // 4a:
+    //
+    //   1. The HLT-047 finding fires from a fixture exercising the
+    //      `"cross"` mapping (monorepo RN layout with native targets —
+    //      both iOS and Android surfaces live; no platform-specific
+    //      manifest hit).
+    //   2. The finding's `evidence_kind` resolves to `repository-scan`
+    //      (the rules.rs canonical value), confirming the HLT-047
+    //      catalog entry is what drove the emission.
+    //
+    // When the §C `mobile_platform` field lands across commits 2 +
+    // 4b..4i, this test extends to assert
+    // `finding.mobile_platform == Some("cross")`.
+    let repo = tempdir().unwrap();
+    monorepo_rn_layout(repo.path());
+    write(
+        &repo.path().join("apps/mobile/src/screens/LoginScreen.tsx"),
+        "import AsyncStorage from \"@react-native-async-storage/async-storage\";\nexport async function save(v: string) { await AsyncStorage.setItem(\"user_password\", v); }\n",
+    );
+    let findings = findings_for(repo.path(), "HLT-047-MOBILE-STORAGE");
+    let first = findings
+        .first()
+        .expect("expected one HLT-047 finding for cross-platform fixture");
+    assert_eq!(first.evidence_kind, "repository-scan");
+    assert_eq!(first.check_id, "HLT-047-MOBILE-STORAGE:security");
+}
+
+#[test]
+fn hlt047_pattern_dispatch_order_is_credential_token_session_pii() {
+    // §C pattern-dispatch-order pin per docs/decisions/mobile_app_support_plan.md
+    // §7.1 normative pin: the four-pattern enum dispatches in the order
+    // `credential -> token -> session -> pii` (first-match-wins). The
+    // load-bearing instance is `session_token` — that key satisfies
+    // BOTH the token arm (matches `\b(token|bearer|jwt|...)\b`) and the
+    // session arm (matches `\b(session|...)\b`). The dispatcher MUST
+    // classify it as `looks_like_token` because token precedes session
+    // in the order.
+    //
+    // A regression that swaps the order or alphabetises the arms would
+    // pass `mobile_storage_risky_fixtures_emit_hlt047_findings` (any
+    // arm firing satisfies that test) but fail this test, locking the
+    // ordering at the integration-test boundary.
+    let repo = tempdir().unwrap();
+    monorepo_rn_layout(repo.path());
+    write(
+        &repo.path().join("apps/mobile/src/screens/SessionScreen.tsx"),
+        "import AsyncStorage from \"@react-native-async-storage/async-storage\";\nexport async function save(v: string) { await AsyncStorage.setItem(\"session_token\", v); }\n",
+    );
+    let findings = findings_for(repo.path(), "HLT-047-MOBILE-STORAGE");
+    let first = findings
+        .first()
+        .expect("expected one HLT-047 finding for session_token key");
+    // First-match-wins: token comes BEFORE session in the dispatch
+    // order, so the classification must be looks_like_token.
+    assert!(
+        first
+            .evidence
+            .iter()
+            .any(|line| line == "storage-key-pattern: looks_like_token"),
+        "expected looks_like_token classification for `session_token` per dispatch order credential -> token -> session -> pii, got {:?}",
+        first.evidence
+    );
+    // Also pin that the OTHER classifications are not present (defensive
+    // assertion against a regression that emits two findings for the same
+    // line — one per matching arm).
+    assert!(
+        !first
+            .evidence
+            .iter()
+            .any(|line| line == "storage-key-pattern: looks_like_session"),
+        "session classification must not fire for `session_token` (token wins first-match), got {:?}",
+        first.evidence
+    );
+}
+
+#[test]
+fn mobile_storage_evidence_does_not_carry_key_name() {
+    // §C `mobile_<rule>_evidence_does_not_carry_match_content` per sec
+    // 6.6 + sec 7.1 redaction contract: the emitted HLT-047 finding's
+    // `evidence` array must (a) contain a `storage-key-pattern: <id>`
+    // entry, (b) contain a `bytes: <s>-<e>` entry, and (c) NOT contain
+    // any entry whose trimmed string contains **any 4+ character
+    // substring** of the matched key name. The substring search anchors
+    // the redaction contract; without it a regression that emits the
+    // matched key name would pass the structural assertions.
+    let repo = tempdir().unwrap();
+    monorepo_rn_layout(repo.path());
+    let matched_key = "user_password";
+    write(
+        &repo.path().join("apps/mobile/src/screens/LoginScreen.tsx"),
+        &format!(
+            "import AsyncStorage from \"@react-native-async-storage/async-storage\";\nexport async function save(v: string) {{ await AsyncStorage.setItem(\"{matched_key}\", v); }}\n"
+        ),
+    );
+    let findings = findings_for(repo.path(), "HLT-047-MOBILE-STORAGE");
+    let first = findings.first().expect("expected one HLT-047 finding");
+
+    assert!(
+        first
+            .evidence
+            .iter()
+            .any(|line| line.starts_with("storage-key-pattern: ")),
+        "evidence missing `storage-key-pattern: <id>` entry: {:?}",
+        first.evidence
+    );
+    assert!(
+        first.evidence.iter().any(|line| line.starts_with("bytes: ")),
+        "evidence missing `bytes: <start>-<end>` entry: {:?}",
+        first.evidence
+    );
+
+    // Substring sweep: no evidence entry may contain any 4+ character
+    // contiguous chunk of `matched_key`.
+    let key_bytes = matched_key.as_bytes();
+    for window_size in 4..=key_bytes.len() {
+        for window in key_bytes.windows(window_size) {
+            let needle = std::str::from_utf8(window).unwrap();
+            for entry in &first.evidence {
+                assert!(
+                    !entry.trim().contains(needle),
+                    "redaction violation: evidence entry {entry:?} contains substring {needle:?} of matched key"
+                );
+            }
+        }
+    }
+
+    // The `problem` field is a Finding-level free-form line; it also
+    // must NOT contain the matched key name (sec 7.1's redaction net
+    // covers the entire emission, not just the `evidence` array).
+    assert!(
+        !first.problem.contains(matched_key),
+        "problem field leaks matched key: {:?}",
+        first.problem
     );
 }

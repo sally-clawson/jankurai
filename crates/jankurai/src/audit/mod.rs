@@ -25,6 +25,7 @@ pub mod rules;
 pub mod scan;
 pub mod secret_patterns;
 pub mod security_artifact;
+pub mod storage_patterns;
 pub mod ux_artifact;
 pub mod web_security;
 pub mod xpath;

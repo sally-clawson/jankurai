@@ -1284,6 +1284,248 @@ pub fn line_has_high_entropy_secret_prefix(line: &str) -> bool {
         .any(|(prefix, _)| match_high_entropy_prefix(line, prefix).is_some())
 }
 
+// ---- HLT-047-MOBILE-STORAGE detector --------------------------------------
+//
+// Per `docs/decisions/mobile_app_support_plan.md` sec 10 sub-commit 4a +
+// sec 7.1 storage-key pattern enumeration. The detector inspects mobile
+// source files for string literals that classify as credential / token /
+// session / PII storage keys (e.g. `AsyncStorage.setItem("password", v)`,
+// `UserDefaults.standard.set(v, forKey: "user_ssn")`,
+// `SharedPreferences.edit().putString("auth_token", v)`).
+//
+// Gated through `MobileSurface` (required-field: `has_rn OR has_ios_target
+// OR has_android_target`) per sec 6.1. Reuses `is_mobile_path` /
+// `is_rn_source_extension` for path eligibility so the static-scan property
+// of the `mobile-fast` lane is preserved.
+//
+// Classification uses [`crate::audit::storage_patterns::classify_storage_key`]
+// — first-match-wins dispatch order (credential -> token -> session -> pii)
+// is load-bearing per §7.1's normative pin.
+
+const HLT_047_RULE_ID: &str = "HLT-047-MOBILE-STORAGE";
+
+const MOBILE_STORAGE_RULES: &[LanguageRule] = &[LanguageRule {
+    id: "mobile.storage.sensitive-key",
+    language: Language::Rust,
+    hlt_rule_id: HLT_047_RULE_ID,
+    severity: "high",
+    category: "security",
+    lane: "fast",
+    confidence: ConfidencePolicy::High,
+    // Matcher is descriptive only — the detector body in
+    // `storage_findings()` runs a bespoke scan against the
+    // `storage_patterns` regex enum, the `Matcher` enum is too coarse
+    // to encode the four-pattern first-match-wins dispatch.
+    matcher: Matcher::NoActiveDetectors,
+    proof_window: ProofWindow::None,
+    problem:
+        "mobile storage key looks like credential, token, session, or PII material",
+    fix: "move the value to a secure store (Keychain on iOS, Keystore + EncryptedSharedPreferences on Android, expo-secure-store on RN) or rename the key to a non-sensitive identifier",
+}];
+
+/// HLT-047-MOBILE-STORAGE catalog entry. Single-element slice — the
+/// `LanguageRule` matcher field is descriptive (`NoActiveDetectors`); the
+/// real scan lives in [`storage_findings`] because the storage-key
+/// pattern family is richer than the `Matcher` enum encodes.
+pub fn storage_catalog() -> &'static [LanguageRule] {
+    MOBILE_STORAGE_RULES
+}
+
+/// HLT-047-MOBILE-STORAGE detector entrypoint.
+///
+/// Per sec 7.1, gates on `MobileSurface` (`has_rn OR has_ios_target OR
+/// has_android_target`) and scans each mobile-eligible source line for
+/// quoted string literals that classify as storage-key-pattern matches
+/// (credential / token / session / PII). Returns one [`LanguageFinding`]
+/// per surviving hit with the `§7.1`-redacted evidence shape produced by
+/// [`FindingBuilder::evidence_redacted`] (variant
+/// [`RedactedEvidence::StorageKey`]).
+///
+/// First-match-wins dispatch order is delegated to
+/// [`storage_patterns::classify_storage_key`]; this function only routes
+/// hits + redacts evidence.
+pub fn storage_findings(ctx: &AuditContext) -> Vec<LanguageFinding> {
+    let surface = detect_mobile_surface(&ctx.root, None);
+    if !mobile_surface_satisfies_hlt047_gate(&surface) {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    'outer: for file in &ctx.all_files {
+        if !file_is_eligible_for_hlt047(&file.rel_path, file.is_generated) {
+            continue;
+        }
+        if !file_path_is_in_mobile_scope(&surface, &file.rel_path) {
+            continue;
+        }
+        let path = Path::new(&file.rel_path);
+        for (idx, line) in file.text.lines().enumerate() {
+            if super::common::nearby_allow(&file.text, idx + 1, HLT_047_RULE_ID) {
+                continue;
+            }
+            let Some((pattern_id, byte_range, key_text)) =
+                first_storage_key_hit_on_line(line)
+            else {
+                continue;
+            };
+            let evidence = FindingBuilder::evidence_redacted(
+                RedactedEvidence::StorageKey {
+                    path,
+                    byte_range,
+                    pattern_id: pattern_id.as_str(),
+                },
+            )
+            .expect("StorageKey evidence shape always validates");
+            // Per §7.1 redaction contract: the matched key name is
+            // **not** copied into the finding's `text` / `problem`
+            // fields. The pattern-id + byte range carry the reviewer
+            // signal; the key name itself stays in source (a reviewer
+            // with repo access reads it directly).
+            let _ = key_text; // intentionally unused — see §7.1.
+            let redacted_text = format!(
+                "storage key classified as {} redacted from line {} (see evidence pattern id)",
+                pattern_id.as_str(),
+                idx + 1
+            );
+            out.push(LanguageFinding::new(
+                HLT_047_RULE_ID,
+                "storage-key-sensitive",
+                file.rel_path.clone(),
+                Some(idx + 1),
+                redacted_text.clone(),
+                redacted_text,
+                "client-side storage keys named after credentials, tokens, sessions, or PII are an exfiltration prompt — rename or migrate the value to a secure store",
+                "move the value to a secure store (Keychain on iOS, Keystore + EncryptedSharedPreferences on Android, expo-secure-store on RN) or rename the key to a non-sensitive identifier",
+                evidence,
+            ));
+            if out.len() >= 20 {
+                break 'outer;
+            }
+        }
+    }
+    out
+}
+
+/// True iff `MobileSurface` satisfies the HLT-047 gate per sec 6.1
+/// (`has_rn OR has_ios_target OR has_android_target`). The gate
+/// predicate is the same as HLT-044's — both rules surface only when at
+/// least one mobile surface predicate fires.
+pub(crate) fn mobile_surface_satisfies_hlt047_gate(surface: &MobileSurface) -> bool {
+    surface.has_rn || surface.has_ios_target || surface.has_android_target
+}
+
+/// Path-eligibility filter shared between HLT-047 and the `mod.rs`
+/// suppression layer. Mirrors `file_is_eligible_for_hlt044` (skip
+/// generated files and the auditor's own source subtrees so the
+/// detector does not fire on its own pattern tables).
+pub(crate) fn file_is_eligible_for_hlt047(rel_path: &str, is_generated: bool) -> bool {
+    if is_generated {
+        return false;
+    }
+    if rel_path.starts_with("crates/jankurai/")
+        || rel_path.starts_with("docs/")
+        || rel_path.starts_with("paper/")
+        || rel_path.starts_with("reference/")
+        || rel_path.starts_with("tips/")
+    {
+        return false;
+    }
+    true
+}
+
+/// True iff `rel_path` is inside the mobile scope for HLT-047. The mobile
+/// scope is the union of:
+///
+/// - `MobileSurface::is_mobile_path` paths (ios/, android/, plus the
+///   configured mobile sub-root's ios/, android/, src/, app/), AND
+/// - RN-source extensions (`.ts`/`.tsx`/`.js`/`.jsx`) when `has_rn`
+///   is true and the file lives below the resolved mobile root (when
+///   one is configured) or anywhere under the repo (bare layout).
+///
+/// Native source extensions (`.swift`/`.m`/`.mm`/`.kt`/`.java`) are
+/// also accepted when the iOS/Android surface is live and the file
+/// lives under `ios/` or `android/` (already covered by
+/// `is_mobile_path`).
+fn file_path_is_in_mobile_scope(surface: &MobileSurface, rel_path: &str) -> bool {
+    let path = Path::new(rel_path);
+    if surface.is_mobile_path(path) {
+        return true;
+    }
+    if !surface.has_rn {
+        return false;
+    }
+    if !is_rn_source_extension(rel_path) {
+        return false;
+    }
+    // When a mobile sub-root is configured, restrict RN-source HLT-047
+    // emissions to files under that sub-root (mirrors HLT-044's
+    // `rn-source-non-prefix` path partitioning — see sec 6.1 lines
+    // 670-695).
+    if let Some(root) = &surface.mobile_root {
+        let root_str = normalize_path_str(root);
+        if root_str.is_empty() {
+            return true;
+        }
+        return has_dir_prefix(&normalize_path_str(path), &root_str);
+    }
+    true
+}
+
+/// Scan `line` for the **first** quoted string literal whose contents
+/// classify under one of the four §7.1 storage-key patterns.
+///
+/// Returns `Some((pattern_id, (start, end), key_text))` where
+/// `(start, end)` is the byte range of the **literal contents** in
+/// `line` (excluding the surrounding quotes). `key_text` is returned
+/// for caller telemetry only — per §7.1 the redaction contract requires
+/// it not be serialized into the finding's evidence array.
+fn first_storage_key_hit_on_line(
+    line: &str,
+) -> Option<(crate::audit::storage_patterns::StorageKeyPatternId, (usize, usize), String)> {
+    use crate::audit::storage_patterns::classify_storage_key;
+    let bytes = line.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b'"' || b == b'\'' || b == b'`' {
+            let quote = b;
+            let content_start = i + 1;
+            // Scan to matching close-quote. Honour `\<quote>` escapes
+            // so e.g. `"foo\"bar"` is one literal, not two.
+            let mut j = content_start;
+            while j < bytes.len() {
+                let bj = bytes[j];
+                if bj == b'\\' && j + 1 < bytes.len() {
+                    j += 2;
+                    continue;
+                }
+                if bj == quote {
+                    break;
+                }
+                j += 1;
+            }
+            if j >= bytes.len() {
+                // Unterminated literal — skip the rest of the line.
+                return None;
+            }
+            let content_end = j;
+            if content_end > content_start {
+                let key_text = &line[content_start..content_end];
+                if let Some(pattern_id) = classify_storage_key(key_text) {
+                    return Some((
+                        pattern_id,
+                        (content_start, content_end),
+                        key_text.to_string(),
+                    ));
+                }
+            }
+            i = j + 1;
+            continue;
+        }
+        i += 1;
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     //! § B `MobileSurface` unit tests — canonical specification of the

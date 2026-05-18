@@ -237,6 +237,14 @@
       "command": "cargo test -p jankurai --test conformance_runner",
       "purpose": "verify the §6.2 mobile-secrets-fail expected repo-score JSON locks the primary_rule_id=HLT-044-MOBILE-SECRETS + block audit decision per the sec 6.1 non-doubling contract; owned by @neverhuman (Jankurai maintainer handle)"
     },
+    "conformance/fixtures/mobile-storage-fail/": {
+      "command": "cargo test -p jankurai --test mobile_bad_behavior",
+      "purpose": "verify the §7.1 mobile-storage-fail fixture (monorepo apps/mobile/ with an AsyncStorage credential-named storage key in src/screens/) emits HLT-047-MOBILE-STORAGE looks_like_credential findings per the §7.1 storage-key pattern enumeration; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/expected/mobile-storage-fail.repo-score.json": {
+      "command": "cargo test -p jankurai --test conformance_runner",
+      "purpose": "verify the §7.1 mobile-storage-fail expected repo-score JSON locks the primary_rule_id=HLT-047-MOBILE-STORAGE + block audit decision per the §7.1 storage-key pattern enumeration; owned by @neverhuman (Jankurai maintainer handle)"
+    },
     "conformance/expected/rust-only-no-mobile-findings.repo-score.json": {
       "command": "cargo test -p jankurai --test conformance_smoke",
       "purpose": "verify the §6.2 rust-only-no-mobile-findings expected repo-score JSON locks the zero-HLT-044..HLT-051 contract for a Rust-only repo; owned by @neverhuman (Jankurai maintainer handle)"
@@ -300,6 +308,10 @@
     "crates/jankurai/src/audit/language_rules/mobile_android.rs": {
       "command": "cargo test -p jankurai --lib audit::language_rules::mobile_android",
       "purpose": "verify the Android (native target) detector module skeleton compiles and returns an empty catalog() / findings() in sub-commit 4a (per-rule HLT-044..051 detector bodies land in sub-commits 4b–4i); owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "crates/jankurai/src/audit/storage_patterns.rs": {
+      "command": "cargo test -p jankurai --lib audit::storage_patterns",
+      "purpose": "verify the §7.1 storage-key pattern enum (looks_like_credential / looks_like_token / looks_like_session / looks_like_pii) plus the first-match-wins classify_storage_key dispatch order (credential -> token -> session -> pii) per mobile_app_support_plan.md §7.1; the dispatch order is load-bearing — e.g. `session_token` matches both token and session arms and classify_storage_key must return LooksLikeToken because token comes first; owned by @neverhuman (Jankurai maintainer handle)"
     },
     "agent/baselines/main.bundle-size.ios.json": {
       "command": "cargo test -p jankurai --test schema_contracts jankurai_baselines_currently_seeded_inert",
