@@ -7,7 +7,6 @@ pub mod git;
 pub mod gittools;
 pub mod mobile_android;
 pub mod mobile_common;
-pub mod mobile_expo;
 pub mod mobile_ios;
 pub mod mobile_rn;
 pub mod python;
@@ -58,9 +57,11 @@ pub fn findings(ctx: &AuditContext) -> Vec<LanguageFinding> {
     //
     // mobile_ios::findings() now hosts BOTH HLT-045-IOS (permissions) and
     // HLT-046-MOBILE-PRIVACY-MANIFEST per jk-369.8 — single registration.
+    // The Expo `app.json` cross-platform half lives in mobile_common per
+    // plan §6.1 line 608-609 (resolved by bead jk-5oc.2 Option A).
     out.extend(mobile_ios::findings(ctx));
     out.extend(mobile_android::findings(ctx));
-    out.extend(mobile_expo::findings(ctx));
+    out.extend(mobile_common::expo_permission_findings(ctx));
     // HLT-048-MOBILE-NATIVE-ARCH (sub-commit 4f) and HLT-051-MOBILE-A11Y
     // heuristic (sub-commit 4i / bead jk-369.16) both live in mobile_rn::findings().
     // Each gates internally on `MobileSurface::has_rn` so plain web React

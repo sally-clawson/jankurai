@@ -11,7 +11,7 @@
 
 use jankurai::audit::{
     self,
-    language_rules::{mobile_android, mobile_common, mobile_expo, mobile_ios, mobile_rn},
+    language_rules::{mobile_android, mobile_common, mobile_ios, mobile_rn},
 };
 use jankurai::model::Finding;
 use std::fs;
@@ -166,10 +166,15 @@ fn mobile_catalog_entries_reference_stable_hlt_rules() {
     // `hlt_rule_id` across every mobile_* catalog must equal
     // `REGISTERED_MOBILE_IDS` exactly. HLT-044 + HLT-049 ride
     // `mobile_common::catalog()`; HLT-047 rides
-    // `mobile_common::storage_catalog()` (both share `MobileSurface`
-    // gates but distinct catalogs per §7.1). HLT-045 ships across three
-    // module halves (`mobile_ios` / `mobile_android` / `mobile_expo`)
-    // all sharing the canonical `HLT-045-MOBILE-PERMISSIONS` rule_id.
+    // `mobile_common::storage_catalog()`; the Expo `app.json` half of
+    // HLT-045 rides `mobile_common::expo_permissions_catalog()` per
+    // plan §6.1 line 608-609 (resolved by bead jk-5oc.2 Option A —
+    // no `mobile_expo` module ships in v1). All three sub-catalogs in
+    // `mobile_common` share `MobileSurface` gates but stay distinct so
+    // each detector entrypoint registers independently. HLT-045 ships
+    // across three module halves (`mobile_ios` + `mobile_android` +
+    // `mobile_common::expo_permissions_catalog`) all sharing the
+    // canonical `HLT-045-MOBILE-PERMISSIONS` rule_id.
     // `mobile_ios::catalog()` additionally carries HLT-046 (jk-369.8)
     // and the iOS half of HLT-050 (jk-369.15). `mobile_android::catalog()`
     // carries the Android half of HLT-050 (bead jk-i7k). HLT-048 and
@@ -184,13 +189,13 @@ fn mobile_catalog_entries_reference_stable_hlt_rules() {
     for rule in mobile_common::storage_catalog() {
         union.insert(rule.hlt_rule_id);
     }
+    for rule in mobile_common::expo_permissions_catalog() {
+        union.insert(rule.hlt_rule_id);
+    }
     for rule in mobile_ios::catalog() {
         union.insert(rule.hlt_rule_id);
     }
     for rule in mobile_android::catalog() {
-        union.insert(rule.hlt_rule_id);
-    }
-    for rule in mobile_expo::catalog() {
         union.insert(rule.hlt_rule_id);
     }
     for rule in mobile_rn::catalog() {
@@ -216,9 +221,9 @@ fn mobile_catalog_entries_reference_stable_hlt_rules() {
     }
     let common_ids = catalog_ids(mobile_common::catalog());
     let storage_ids = catalog_ids(mobile_common::storage_catalog());
+    let expo_permissions_ids = catalog_ids(mobile_common::expo_permissions_catalog());
     let ios_ids = catalog_ids(mobile_ios::catalog());
     let android_ids = catalog_ids(mobile_android::catalog());
-    let expo_ids = catalog_ids(mobile_expo::catalog());
     let rn_ids = catalog_ids(mobile_rn::catalog());
 
     // HLT-044 (secrets), HLT-049 (bundle-size) live in mobile_common::catalog().
@@ -245,8 +250,8 @@ fn mobile_catalog_entries_reference_stable_hlt_rules() {
         "HLT-046 must NOT leak into mobile_android::catalog(), got {android_ids:?}",
     );
     assert!(
-        !expo_ids.contains("HLT-046-MOBILE-PRIVACY-MANIFEST"),
-        "HLT-046 must NOT leak into mobile_expo::catalog(), got {expo_ids:?}",
+        !expo_permissions_ids.contains("HLT-046-MOBILE-PRIVACY-MANIFEST"),
+        "HLT-046 must NOT leak into mobile_common::expo_permissions_catalog(), got {expo_permissions_ids:?}",
     );
     assert!(
         !rn_ids.contains("HLT-046-MOBILE-PRIVACY-MANIFEST"),
@@ -263,13 +268,16 @@ fn mobile_catalog_entries_reference_stable_hlt_rules() {
     );
 
     // HLT-045 (permissions) is split across three module halves
-    // (mobile_ios + mobile_android + mobile_expo); each half's catalog
-    // entry returns the **canonical** rule_id literal — no per-half
-    // split IDs.
+    // (mobile_ios + mobile_android + mobile_common::expo_permissions_catalog);
+    // each half's catalog entry returns the **canonical** rule_id literal
+    // — no per-half split IDs.
     for (module, ids) in [
         ("mobile_ios", &ios_ids),
         ("mobile_android", &android_ids),
-        ("mobile_expo", &expo_ids),
+        (
+            "mobile_common::expo_permissions_catalog",
+            &expo_permissions_ids,
+        ),
     ] {
         assert!(
             ids.contains("HLT-045-MOBILE-PERMISSIONS"),
@@ -300,9 +308,12 @@ fn mobile_catalog_entries_reference_stable_hlt_rules() {
     for (module, ids) in [
         ("mobile_common", &common_ids),
         ("mobile_common::storage_catalog", &storage_ids),
+        (
+            "mobile_common::expo_permissions_catalog",
+            &expo_permissions_ids,
+        ),
         ("mobile_ios", &ios_ids),
         ("mobile_android", &android_ids),
-        ("mobile_expo", &expo_ids),
         ("mobile_rn", &rn_ids),
     ] {
         for id in ids.iter() {

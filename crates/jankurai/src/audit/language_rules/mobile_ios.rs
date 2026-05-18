@@ -12,7 +12,8 @@
 //! rule_id (NOT split IDs `HLT-045-IOS`/`HLT-045-ANDROID`/etc.) per sec C
 //! catalog assertion. The iOS half uses `PointerFormat::PlistKeyPath` evidence
 //! pointers; the Android half (`mobile_android.rs`) uses `PointerFormat::Xpath`;
-//! the Expo `app.json` half (`mobile_expo.rs`) uses `PointerFormat::JsonPointer`.
+//! the Expo `app.json` half (`mobile_common::expo_permission_findings`) uses
+//! `PointerFormat::JsonPointer`.
 //!
 //! v1 scope for HLT-045 iOS (jk-369.7): **missing-justification mode only**
 //! (`severity: high`, `hardness: hard`). Modes
