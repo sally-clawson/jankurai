@@ -1,0 +1,9 @@
+[
+  {
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.example.mobiledeeplinktrustfail",
+      "sha256_cert_fingerprints": ["AA:BB:CC:DD:EE:FF"]
+    }
+  }
+]

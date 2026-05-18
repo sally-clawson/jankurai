@@ -1,6 +1,6 @@
 [package]
 name = "jankurai"
-version = "1.4.2"
+version = "1.4.3"
 edition = "2021"
 description = "Agent-native repository audit CLI and standard."
 license = "MIT"
@@ -42,3 +42,4 @@ guard-fuse = ["jankurai-guard/fuse"]
 
 [dev-dependencies]
 tempfile = "3.23"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }

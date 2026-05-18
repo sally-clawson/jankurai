@@ -456,6 +456,60 @@ pub const TEMPLATES: &[Template] = &[
         body: "minimum_score = 85\nfail_on = [\"critical\", \"high\"]\nadvisory_on = [\"medium\", \"low\"]\n\n[history]\nmax_rows = 500\nmax_bytes = 1048576\ndedupe = \"consecutive-equivalent\"\nmirror_env = \"JANKURAI_HISTORY_MIRROR\"\nmirror_required = false\nmirror_max_rows = 5000\n\n[scan]\nexcluded_paths = [\"tips/\"]\n\n[smart_scan]\n# After a clean full scan, only scan git-status changed files by default.\nfull_scan_interval_secs = 3600\nroulette_rate = 0.10\n",
     },
     Template {
+        // R6-1 bootstrap stub for first-allowlist adopters. Mobile profiles
+        // (`expo-ts`, `rn-bare-ts`) declare this path in their generatedPaths
+        // per docs/decisions/mobile_app_support_plan.md sec 6.6 + sec 6.8, so
+        // `jankurai init` must scaffold a corresponding stub here. Replace the
+        // body with real justifications when the first `<!-- jankurai:allow -->`
+        // opt-out lands; the audit lane reads this file via the proof_path
+        // contract carried by HLT-044/HLT-045/HLT-046/HLT-047/HLT-051.
+        path: "agent/allowlist-justifications.md",
+        body: "# Allowlist Justifications\n\nDocument each `<!-- jankurai:allow ... -->` opt-out with a rationale, the rule id it targets, the path scope it covers, the date it was approved, and the owner who signed off. New justifications must reference the rule id, the path scope, and the date/owner; opt-outs without a justification entry here are treated as drift by the audit lane.\n\nSee `AGENTS.md` and `agent/JANKURAI_STANDARD.md` for the full allowlist contract.\n",
+    },
+    Template {
+        // HLT-045 cross-check input per mobile_app_support_plan.md sec 6.3.
+        // Schema: schemas/mobile-permissions.schema.json. Adopters populate
+        // [[permission]] entries as the mobile manifest declares permissions.
+        path: "agent/mobile-permissions.toml",
+        body: "# Mobile permissions allowlist per docs/decisions/mobile_app_support_plan.md\n# sec 6.3 (HLT-045-MOBILE-PERMISSIONS). Each [[permission]] stanza justifies a\n# manifest-declared mobile permission against the auditor's cross-check.\n# Schema: schemas/mobile-permissions.schema.json.\n#\n# Empty stub at scaffold time. Add a stanza per declared permission with\n# rationale, scope, and owner before treating this as proof.\n\nschema_version = \"1.0.0\"\npermission = []\n",
+    },
+    Template {
+        // HLT-044/HLT-047 mobile allowlist per sec 6.8 + 7.
+        // Schema: schemas/mobile-allowlist.schema.json. R6-8: HLT-047 entries'
+        // path_glob must NOT contain '**'.
+        path: "agent/mobile-allowlist.toml",
+        body: "# Mobile allowlist per docs/decisions/mobile_app_support_plan.md sec 6.8 + 7.\n# Path-scoped suppression list for mobile hard-block findings (HLT-044 and\n# HLT-047 in v1). Schema: schemas/mobile-allowlist.schema.json.\n#\n# Empty stub at scaffold time. R6-8: HLT-047 entries' path_glob must NOT\n# contain '**'; violations fire as mode: allowlist-malformed.\n\nschema_version = \"1.0.0\"\nentry = []\n",
+    },
+    Template {
+        // HLT-048 native architecture surface inventory per sec 6.4. Stub at
+        // scaffold time; adopters declare native modules / surface area when
+        // bare workflows ship custom native code.
+        path: "agent/mobile-native-api-surface.toml",
+        body: "# Mobile native API surface inventory per\n# docs/decisions/mobile_app_support_plan.md sec 6.4 (HLT-048-MOBILE-NATIVE-ARCH).\n#\n# Empty stub at scaffold time. Bare React Native repos populate one\n# [[module]] entry per native module exposed to JS; managed Expo repos that\n# never run prebuild may leave this empty.\n\nschema_version = \"1.0.0\"\nmodule = []\n",
+    },
+    Template {
+        // HLT-049 bundle-size baseline per sec 6.5. Stub seeds with
+        // not_applicable=true so the detector is routable but emits no
+        // findings until a real measurement is captured.
+        path: "agent/baselines/main.bundle-size.ios.json",
+        body: "{\n  \"schema_version\": \"1.0.0\",\n  \"platform\": \"ios\",\n  \"captured_at\": \"1970-01-01T00:00:00Z\",\n  \"total_bytes\": 0,\n  \"top_modules\": [],\n  \"not_applicable\": true\n}\n",
+    },
+    Template {
+        path: "agent/baselines/main.bundle-size.android.json",
+        body: "{\n  \"schema_version\": \"1.0.0\",\n  \"platform\": \"android\",\n  \"captured_at\": \"1970-01-01T00:00:00Z\",\n  \"total_bytes\": 0,\n  \"top_modules\": [],\n  \"not_applicable\": true\n}\n",
+    },
+    Template {
+        // Non-normative reference profile doc per sec 5 + sec 6.1. The
+        // canonical version lives in this repo at docs/profiles/expo-ts.md;
+        // the init stub is a pointer so adopters know where to find it.
+        path: "docs/profiles/expo-ts.md",
+        body: "# Profile: `expo-ts` (Expo, TypeScript)\n\nThis stub was scaffolded by `jankurai init --profile expo-ts`. Replace it with the canonical profile documentation from `docs/profiles/expo-ts.md` in the jankurai repository, or write a project-specific Expo profile note that references `crates/jankurai/templates/profiles/expo-ts.json` as the source of truth.\n\nSee `docs/decisions/mobile_app_support_plan.md` and `agent/JANKURAI_STANDARD.md` for the load-bearing profile-vs-surface distinction and the mobile rule family (`HLT-044`–`HLT-051`).\n",
+    },
+    Template {
+        path: "docs/profiles/rn-bare-ts.md",
+        body: "# Profile: `rn-bare-ts` (React Native Bare, TypeScript)\n\nThis stub was scaffolded by `jankurai init --profile rn-bare-ts`. Replace it with the canonical profile documentation from `docs/profiles/rn-bare-ts.md` in the jankurai repository, or write a project-specific bare-RN profile note that references `crates/jankurai/templates/profiles/rn-bare-ts.json` as the source of truth.\n\nSee `docs/decisions/mobile_app_support_plan.md` and `agent/JANKURAI_STANDARD.md` for the load-bearing profile-vs-surface distinction and the mobile rule family (`HLT-044`–`HLT-051`).\n",
+    },
+    Template {
         path: "agent/security-policy.toml",
         body: "schema_version = \"1.0.0\"\nenabled_tools = [\"gitleaks\", \"cargo audit\", \"npm audit\"]\nrequired_tools = []\nadvisory_tools = [\"gitleaks\", \"cargo audit\", \"npm audit\"]\n\n[severity_thresholds]\nfail_lane_on = \"high\"\n",
     },

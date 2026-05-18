@@ -1,0 +1,16 @@
+fixture_id = "mobile-a11y-fail"
+changed_paths = [
+  "apps/mobile/src/screens/CheckoutScreen.tsx",
+]
+# HLT-051 itself is severity-low / hardness-soft / confidence-medium per
+# mobile_app_support_plan.md sec 3 (heuristic) and would not block on its
+# own (`fail_on = ["critical", "high"]`). The minimal fixture skeleton
+# (matches the sibling `mobile-*-fail` fixtures) does not ship a CI proof-
+# receipt log, so the audit's "required proof lane has no successful
+# receipt" gate produces a `block` audit decision; the same shape pinned by
+# `mobile-permissions-fail` and `mobile-secrets-fail`. The HLT-051 rule is
+# still observed in `observed_rules` per the fixture's purpose.
+expected_audit_decision = "block"
+expected_witness_decision = "block"
+expected_rules = ["HLT-051-MOBILE-A11Y"]
+expected_missing_evidence = []

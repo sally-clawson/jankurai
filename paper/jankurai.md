@@ -6,11 +6,11 @@ Subtitle: **Anti-Vibe Coding Standard**
 
 Thesis line: **Find the vibe. Prove the merge. Repair the repo.**
 
-Paper edition: `2026.05-ed8`
+Paper edition: `2026.05-ed9`
 
-Standard version: `0.9.0`
+Standard version: `0.10.0`
 
-Schema version: `1.8.0`
+Schema version: `1.10.0`
 
 Canonical source: `paper/jankurai.tex` plus `paper/tex/`
 
@@ -26,7 +26,7 @@ AI-assisted coding makes plausible code cheap and vibe-code drift expensive. Tra
 
 The repository is the alignment layer. In this paper, "proof" means repository-local evidence receipts, not formal proof of full program semantics. Jankurai maps changed paths to bounded authority, proof lanes, evidence receipts, repair queues, and expiring waivers. The central artifact is the merge witness: a versioned binding among changed paths, owner routes, required proof receipts, observed evidence, missing-evidence decisions, artifact digests, tool identity, and commit identity.
 
-Jankurai Core is stack-neutral. Rust/TypeScript/PostgreSQL is a non-normative reference profile, not the standard. Go, .NET, JVM, TypeScript-heavy, Rails/Python, and Elixir profiles can conform when they emit equivalent owner routes, proof receipts, generated-zone evidence, security/UX evidence, and merge witnesses. This reference workspace remains Rust-first: agents must not add Python for product truth, proof lanes, repo tools, product services, authorization, database writes, or general backend glue. Python is allowed only for rare advanced ML/data library work with a dated exception under `python/ai-service`. Agent-first repository design means code and policy are shaped so agents can find owners, avoid generated zones, run one proof lane, receive stable failures, repair narrow scope, and leave receipts. Scores are posture signals, not merge approval.
+Jankurai Core is stack-neutral. Rust/TypeScript/PostgreSQL is the primary non-normative reference profile, not the standard. `expo-ts` (Expo-managed React Native, TypeScript) is an additional non-normative reference profile for mobile surfaces, with `rn-bare-ts` (bare React Native, TypeScript) as a narrow secondary. Go, .NET, JVM, TypeScript-heavy, Rails/Python, and Elixir profiles can conform when they emit equivalent owner routes, proof receipts, generated-zone evidence, security/UX evidence, and merge witnesses. This reference workspace remains Rust-first: agents must not add Python for product truth, proof lanes, repo tools, product services, authorization, database writes, or general backend glue. Python is allowed only for rare advanced ML/data library work with a dated exception under `python/ai-service`. Agent-first repository design means code and policy are shaped so agents can find owners, avoid generated zones, run one proof lane, receive stable failures, repair narrow scope, and leave receipts. Scores are posture signals, not merge approval.
 
 The May 6, 2026 public-repository advisory scan is the paper's field-evidence section. Jankurai 0.8.8 scanned 30 public GitHub repositories, succeeded on all 30, and observed a top public-repository score of 47, average score of 33.0, 20,024 total findings, and 19,651 hard findings. The scan is framed as repair-oriented posture evidence, not certification, defect attribution, or an incident study.
 

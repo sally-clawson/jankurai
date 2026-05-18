@@ -13,7 +13,7 @@ use jankurai::report::issues::IssueFormat;
 use jankurai::validation::{self, ArtifactSchema};
 use jankurai::versions::check_versions;
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 #[derive(Parser, Debug)]
@@ -356,6 +356,31 @@ struct AuditArgs {
     smart_interval: Option<u64>,
     #[arg(long, value_name = "FLOAT")]
     smart_rate: Option<f64>,
+    /// `--current-bundle-size <PATH>` per
+    /// `docs/decisions/mobile_app_support_plan.md` sec 6.5. Repeatable
+    /// per-platform: pass once per platform file the audit should use
+    /// as the HLT-049 current-measurement (e.g.
+    /// `--current-bundle-size apps/mobile/dist/ios.bundle.json
+    ///  --current-bundle-size apps/mobile/dist/android.bundle.json`).
+    /// Platform is inferred from each file's `platform` field; two
+    /// supplied files with the same platform value are rejected at
+    /// parse time with a clear error. Omitting the flag falls back to
+    /// `agent/baselines/current.bundle-size.<platform>.json` per
+    /// platform.
+    #[arg(long, value_name = "PATH")]
+    current_bundle_size: Vec<PathBuf>,
+    /// `--mobile-root <PATH>` per
+    /// `docs/decisions/mobile_app_support_plan.md` sec 6.1 step 1
+    /// (jk-5oc.1). Explicit mobile sub-root override consulted by
+    /// `detect_mobile_surface`. Path may be absolute or relative to the
+    /// repo root; the resolved path must (a) exist, (b) be a directory,
+    /// and (c) live under the audited `repo` root once canonicalised.
+    /// Invalid input fails the audit with a non-zero exit and a clear
+    /// error message — there is no silent fall-back to auto-detection.
+    /// Omitting the flag preserves the existing three-step resolution
+    /// (auto-detect with multi-candidate stderr advisory).
+    #[arg(long, value_name = "PATH")]
+    mobile_root: Option<PathBuf>,
 }
 
 #[derive(Args, Debug)]
@@ -2096,6 +2121,152 @@ fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Parse the repeatable `--current-bundle-size <PATH>` flag into a
+/// per-platform map keyed by the JSON file's `platform` field, per
+/// `docs/decisions/mobile_app_support_plan.md` sec 6.5.
+///
+/// Reads each supplied file at CLI-parse time so platform routing and
+/// duplicate-platform rejection happen **before** the audit run.
+/// Failure modes (file unreadable, JSON malformed, missing/unknown
+/// `platform` field, duplicate platform across two flag values) all
+/// produce a single clear `anyhow::Error` with the offending path and
+/// the contract violation named.
+///
+/// An absent-at-resolved-path file is **not** an error here — that case
+/// is forwarded to the HLT-049 detector, which treats it as silent-
+/// skip per the sec 6.5 absent-current rule. Detection of "file
+/// missing" here would force every CI script that wires the flag
+/// optimistically (e.g. `--current-bundle-size dist/ios.bundle.json`
+/// before the bundle is captured) to special-case absence. We
+/// intentionally keep the parse step content-aware only for paths
+/// that exist, and skip-silent for paths that don't.
+fn parse_current_bundle_size_overrides(
+    paths: &[PathBuf],
+) -> anyhow::Result<std::collections::BTreeMap<String, PathBuf>> {
+    use std::collections::BTreeMap;
+    let mut out: BTreeMap<String, PathBuf> = BTreeMap::new();
+    for path in paths {
+        // Per the docstring: an absent path is a silent skip at audit
+        // time, not a CLI-parse error. We can only platform-dispatch
+        // by reading the file's `platform` field, so skip the parse
+        // step for paths that aren't there yet and let the detector
+        // see them as absent.
+        let text = match std::fs::read_to_string(path) {
+            Ok(t) => t,
+            Err(_) => continue,
+        };
+        let value: serde_json::Value = serde_json::from_str(&text).map_err(|err| {
+            anyhow::anyhow!(
+                "--current-bundle-size {}: JSON parse failed ({err}); per mobile_app_support_plan.md sec 6.5 the file must validate against schemas/bundle-size-baseline.schema.json",
+                path.display()
+            )
+        })?;
+        let platform = value
+            .get("platform")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| {
+                anyhow::anyhow!(
+                    "--current-bundle-size {}: missing top-level `platform` field; per sec 6.5 platform dispatch reads this field, not the flag-supplied path",
+                    path.display()
+                )
+            })?
+            .to_string();
+        if platform != "ios" && platform != "android" {
+            anyhow::bail!(
+                "--current-bundle-size {}: platform `{platform}` is not one of the documented values (`ios`, `android`) per schemas/bundle-size-baseline.schema.json",
+                path.display()
+            );
+        }
+        if let Some(existing) = out.get(&platform) {
+            anyhow::bail!(
+                "--current-bundle-size {} and {} both declare platform `{platform}`; per mobile_app_support_plan.md sec 6.5 two override files with the same platform are rejected at parse time. Drop one flag value or correct the file's `platform` field.",
+                existing.display(),
+                path.display(),
+            );
+        }
+        out.insert(platform, path.clone());
+    }
+    Ok(out)
+}
+
+/// Validate `--mobile-root <PATH>` at CLI-parse time and return the
+/// repo-relative override `detect_mobile_surface` should consume per
+/// `docs/decisions/mobile_app_support_plan.md` sec 6.1 step 1
+/// (jk-5oc.1).
+///
+/// Rejects with a non-zero exit error when:
+/// - the path does not exist on disk,
+/// - the path exists but is not a directory,
+/// - the canonicalised path does not live under the canonicalised
+///   `repo_root`.
+///
+/// The plan explicitly forbids silent fall-back to auto-detection when
+/// `--mobile-root` is supplied: an explicit override that resolves to
+/// an invalid location is a configuration error, not a hint.
+///
+/// On success, the returned `PathBuf` is relative to `repo_root` when
+/// the prefix could be stripped (preserves the "the auditor reads
+/// paths as repo-relative" invariant downstream), otherwise the
+/// canonicalised absolute path.
+fn validate_cli_mobile_root(
+    repo_root: &Path,
+    mobile_root: Option<&Path>,
+) -> anyhow::Result<Option<PathBuf>> {
+    let Some(raw) = mobile_root else {
+        return Ok(None);
+    };
+    // Resolve the user-supplied path relative to `repo_root` when it's
+    // relative — the audit may run with a CWD that is not the repo
+    // root, so `apps/mobile` must be interpreted against the audited
+    // repo, not the process CWD.
+    let candidate: PathBuf = if raw.is_absolute() {
+        raw.to_path_buf()
+    } else {
+        repo_root.join(raw)
+    };
+    if !candidate.exists() {
+        anyhow::bail!(
+            "--mobile-root {}: path does not exist (resolved as `{}`); per mobile_app_support_plan.md sec 6.1 step 1 an explicit override must resolve to an existing directory",
+            raw.display(),
+            candidate.display(),
+        );
+    }
+    if !candidate.is_dir() {
+        anyhow::bail!(
+            "--mobile-root {}: path is not a directory (resolved as `{}`); per sec 6.1 step 1 the override must point at the mobile sub-root directory itself",
+            raw.display(),
+            candidate.display(),
+        );
+    }
+    let repo_canonical = repo_root.canonicalize().map_err(|err| {
+        anyhow::anyhow!(
+            "--mobile-root {}: failed to canonicalise audited repo `{}` ({err}); cannot verify the override lives under the repo root",
+            raw.display(),
+            repo_root.display()
+        )
+    })?;
+    let mobile_canonical = candidate.canonicalize().map_err(|err| {
+        anyhow::anyhow!(
+            "--mobile-root {}: failed to canonicalise mobile-root path `{}` ({err}); cannot verify the override lives under the repo root",
+            raw.display(),
+            candidate.display(),
+        )
+    })?;
+    if !mobile_canonical.starts_with(&repo_canonical) {
+        anyhow::bail!(
+            "--mobile-root {}: canonical path `{}` does not live under audited repo `{}`; per sec 6.1 step 1 the override must point at a sub-root of the repo being audited",
+            raw.display(),
+            mobile_canonical.display(),
+            repo_canonical.display(),
+        );
+    }
+    let resolved = mobile_canonical
+        .strip_prefix(&repo_canonical)
+        .map(Path::to_path_buf)
+        .unwrap_or(mobile_canonical);
+    Ok(Some(resolved))
+}
+
 fn parse_repo_arg(value: &str) -> Result<PathBuf, String> {
     let path = PathBuf::from(value);
     if path.exists()
@@ -2230,6 +2401,8 @@ fn run_init_bootstrap_commit(args: InitArgs) -> anyhow::Result<()> {
         full: true,
         smart_interval: None,
         smart_rate: None,
+        current_bundle_size: vec![],
+        mobile_root: None,
     })?;
     let score_trailers = score_trailers_from_report(&repo, &score_json)?;
 
@@ -2430,6 +2603,19 @@ fn run_audit_and_write(args: AuditArgs) -> anyhow::Result<()> {
         );
     }
     progress.tick("scan repository");
+    // Per `docs/decisions/mobile_app_support_plan.md` sec 6.5: parse
+    // each `--current-bundle-size <PATH>` JSON file once at CLI-parse
+    // time, dispatch by the file's `platform` field, and reject two
+    // flags pointing at the same platform with a clear error before
+    // the audit runs.
+    let current_bundle_size = parse_current_bundle_size_overrides(&args.current_bundle_size)?;
+    // Per `docs/decisions/mobile_app_support_plan.md` sec 6.1 step 1
+    // (jk-5oc.1): validate `--mobile-root <PATH>` at CLI-parse time.
+    // Reject non-existent paths, non-directory paths, and paths that
+    // escape `repo_root` with a clear non-zero-exit error so adopters
+    // cannot silently fall back to auto-detection when the override
+    // was meant to pin the surface.
+    let cli_mobile_root = validate_cli_mobile_root(&args.repo, args.mobile_root.as_deref())?;
     let (mut report, mut timings) = run_audit_timed_with_options(
         &args.repo,
         &changed,
@@ -2437,6 +2623,8 @@ fn run_audit_and_write(args: AuditArgs) -> anyhow::Result<()> {
             self_audit: args.self_audit,
             proof_receipts: args.proof_receipts.clone(),
             changed_fast: changed_fast_effective,
+            current_bundle_size,
+            cli_mobile_root,
         },
     )?;
     if changed_fast_effective {

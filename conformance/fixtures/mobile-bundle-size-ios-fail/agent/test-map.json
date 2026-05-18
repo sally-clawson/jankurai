@@ -1,0 +1,9 @@
+{
+  "workspace": "mobile-bundle-size-ios-fail",
+  "tests": {
+    "apps/": {
+      "command": "cargo check -p fixture",
+      "purpose": "fixture fast lane"
+    }
+  }
+}

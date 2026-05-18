@@ -1,0 +1,6 @@
+fixture_id = "mobile-native-arch-fail"
+changed_paths = ["apps/mobile/package.json"]
+expected_audit_decision = "block"
+expected_witness_decision = "block"
+expected_rules = ["HLT-048-MOBILE-NATIVE-ARCH"]
+expected_missing_evidence = []

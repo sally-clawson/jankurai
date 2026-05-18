@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Pass-fixture privacy manifest per docs/decisions/mobile_app_support_plan.md
+  sec 6.2 (mobile-hl3-pass-minimal contract: zero HLT-044..051 findings).
+  HLT-046-MOBILE-PRIVACY-MANIFEST v1 detector requires (1) file presence,
+  (2) plist parseability, (3) NSPrivacyAccessedAPITypes array non-empty.
+  A single UserDefaults entry satisfies (3) without committing the fixture
+  to any specific real-world API surface.
+-->
+<plist version="1.0">
+<dict>
+  <key>NSPrivacyAccessedAPITypes</key>
+  <array>
+    <dict>
+      <key>NSPrivacyAccessedAPIType</key>
+      <string>NSPrivacyAccessedAPICategoryUserDefaults</string>
+      <key>NSPrivacyAccessedAPITypeReasons</key>
+      <array>
+        <string>CA92.1</string>
+      </array>
+    </dict>
+  </array>
+  <key>NSPrivacyTracking</key>
+  <false/>
+</dict>
+</plist>

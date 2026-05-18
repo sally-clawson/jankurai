@@ -138,3 +138,19 @@ Language findings should carry:
 
 The goal is to keep the report deterministic and narrow enough for agents to
 repair without broad grep work.
+
+## Mobile Catalog Index
+
+The mobile detector pack (`HLT-044`–`HLT-051`) is documented across five
+catalogs. `BAD_MOBILE.md` follows the detector-tier-aware style of
+`BAD_COPY.md` (explicit "Never Excused Hard Classes" and "Advisory Classes"
+sections); the other four catalogs follow the flat-topical-catalog style of
+`BAD_RUST.md` / `BAD_SQL.md`.
+
+| Catalog | Scope |
+| --- | --- |
+| [BAD_MOBILE.md](BAD_MOBILE.md) | Cross-platform mobile anti-patterns: secrets in bundles, plaintext on-device secret storage, missing cert pinning, untrusted deep-link handlers, missing a11y labels, hardcoded user-facing strings, bundle-size regressions, missing offline error handling. Hard / Advisory sections labeled explicitly. OTA-safety anti-patterns intentionally omitted from v1 (see `docs/decisions/mobile_followups.md` §2) |
+| [BAD_RN.md](BAD_RN.md) | React Native anti-patterns: legacy architecture on RN ≥ 0.82, untyped native modules, manual nav config where file-based routing applies, `FlatList` where `FlashList` belongs, `AsyncStorage` as primary store, missing Hermes, JS-bridge work in animation hot paths, missing Reanimated worklet annotations |
+| [BAD_EXPO.md](BAD_EXPO.md) | Expo anti-patterns: bare-workflow regressions inside managed projects, stale/missing `app.json` config plugins, `expo-go` reliance for production, missing per-env EAS Build profiles, missing EAS Update channel discipline. OTA-update-touches-native-code anti-patterns intentionally omitted from v1 (see `docs/decisions/mobile_followups.md` §2) |
+| [BAD_IOS.md](BAD_IOS.md) | iOS platform surface: missing `PrivacyInfo.xcprivacy` entries, missing ATT prompts where required, over-broad entitlements, missing app-bound domains for Universal Links, `UserDefaults` for secrets instead of Keychain, `NSAllowsArbitraryLoads` |
+| [BAD_ANDROID.md](BAD_ANDROID.md) | Android platform surface: over-broad permissions, exported components without manifest restrictions, plaintext `SharedPreferences` for secrets, untrusted intent handling, missing R8/ProGuard for release, cleartext traffic enabled |

@@ -11,6 +11,8 @@ const B2B_SAAS_JSON: &str = include_str!("../../templates/profiles/b2b-saas.json
 const AI_PRODUCT_JSON: &str = include_str!("../../templates/profiles/ai-product.json");
 const REGULATED_SAAS_JSON: &str = include_str!("../../templates/profiles/regulated-saas.json");
 const MIGRATION_TARGET_JSON: &str = include_str!("../../templates/profiles/migration-target.json");
+const EXPO_TS_JSON: &str = include_str!("../../templates/profiles/expo-ts.json");
+const RN_BARE_TS_JSON: &str = include_str!("../../templates/profiles/rn-bare-ts.json");
 
 /// Bundled profile IDs accepted by `resolve_profile` after alias normalization.
 pub const BUNDLED_PROFILE_IDS: &[&str] = &[
@@ -21,6 +23,8 @@ pub const BUNDLED_PROFILE_IDS: &[&str] = &[
     "ai-product",
     "regulated-saas",
     "migration-target",
+    "expo-ts",
+    "rn-bare-ts",
 ];
 
 #[derive(Debug, Clone, Serialize)]
@@ -148,6 +152,14 @@ fn load_migration_target(repo: &Path) -> Result<ProfileManifest> {
     load_profile(repo, MIGRATION_TARGET_JSON)
 }
 
+fn load_expo_ts(repo: &Path) -> Result<ProfileManifest> {
+    load_profile(repo, EXPO_TS_JSON)
+}
+
+fn load_rn_bare_ts(repo: &Path) -> Result<ProfileManifest> {
+    load_profile(repo, RN_BARE_TS_JSON)
+}
+
 fn load_profile(repo: &Path, json_str: &str) -> Result<ProfileManifest> {
     let value: serde_json::Value = serde_json::from_str(json_str)?;
     validation::validate_value(repo, ArtifactSchema::InitProfile, &value)?;
@@ -208,6 +220,8 @@ pub fn resolve_profile(repo: &Path, profile: &str) -> Result<ProfileManifest> {
         "ai-product" => load_ai_product(repo),
         "regulated-saas" => load_regulated_saas(repo),
         "migration-target" => load_migration_target(repo),
+        "expo-ts" => load_expo_ts(repo),
+        "rn-bare-ts" => load_rn_bare_ts(repo),
         other => bail!(
             "unknown init profile `{}`. supported bundled profiles: {}",
             other,
@@ -297,6 +311,24 @@ mod bundled_profile_contract {
                     );
                 }
             }
+        }
+    }
+
+    /// R6-1: mobile profiles must list the allowlist-justifications.md bootstrap stub in
+    /// generatedPaths so `jankurai init` scaffolds the sec 6.8 proof_path target for
+    /// first-allowlist adopters. See docs/decisions/mobile_app_support_plan.md sec 6.6 + R6-1.
+    #[test]
+    fn mobile_profiles_declare_allowlist_justifications_stub_in_generated_paths() {
+        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..");
+        let expected = "agent/allowlist-justifications.md";
+        for id in ["expo-ts", "rn-bare-ts"] {
+            let manifest = resolve_profile(&repo, id).unwrap();
+            assert!(
+                manifest.generated_paths.iter().any(|p| p == expected),
+                "profile `{id}` must list `{expected}` in generatedPaths (R6-1 contract)"
+            );
         }
     }
 }

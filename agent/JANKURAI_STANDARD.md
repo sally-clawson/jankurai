@@ -1,6 +1,6 @@
 # jankurai Standard Agent Bootstrap
 
-Standard version: `0.9.0`
+Standard version: `0.10.0`
 Published: `2026-05-12`
 Full standard: `docs/agent-native-standard.md`
 Version manifest: `agent/standard-version.toml`
@@ -206,8 +206,16 @@ Stop or fix first when any condition is true:
 | `HLT-041-COMMENT-HYGIENE` | Source code contains dangerous comments admitting unsafe behavior, temporary hacks, or AI scaffolding |
 | `HLT-042-CI-LOCAL-PARITY` | CI workflows inline commands rather than delegating to `ops/ci/*.sh`, leaving local runners without a way to reproduce the gate before push |
 | `HLT-043-COPY-PASTE-BAD-BEHAVIOR` | Exact active-source duplicate files and same-name semantic units are copied across owner boundaries |
+| `HLT-044-MOBILE-SECRETS` | secrets/signing material in client bundles/assets — category `mobile-security`, hardness `hard`, severity floor `high`, owner doc `BAD_MOBILE.md` (Hard Block) |
+| `HLT-045-MOBILE-PERMISSIONS` | permission added without entry in `agent/mobile-permissions.toml` — category `mobile-platform`, hardness `hard`, severity floor `high`, owner doc `BAD_IOS.md`, `BAD_ANDROID.md` (split by manifest) + `BAD_EXPO.md` for `app.json` |
+| `HLT-046-MOBILE-PRIVACY-MANIFEST` | missing/incomplete `PrivacyInfo.xcprivacy` and required-reason APIs — category `mobile-platform`, hardness `soft`, severity floor `medium`, owner doc `BAD_IOS.md` (iOS-only; gated on presence of an iOS app target; v1 downgrade to `hardness: soft, confidence: medium` until §6.7 validity contract lands) |
+| `HLT-047-MOBILE-STORAGE` | secret-ish keys in `AsyncStorage` / `SharedPreferences` / `UserDefaults` — category `mobile-security`, hardness `hard`, severity floor `medium`, owner doc `BAD_MOBILE.md` (Hard Block) + `BAD_RN.md`/`BAD_IOS.md`/`BAD_ANDROID.md` for surface-specific examples |
+| `HLT-048-MOBILE-NATIVE-ARCH` | RN legacy architecture or non-Hermes on RN ≥ 0.82 — category `mobile-rn`, hardness `soft`, severity floor `medium`, owner doc `BAD_RN.md` |
+| `HLT-049-MOBILE-BUNDLE-SIZE` | per-platform bundle-size regression vs baseline — category `mobile-perf`, hardness `soft`, severity floor `medium`, owner doc `BAD_MOBILE.md` (Advisory) |
+| `HLT-050-MOBILE-DEEPLINK-TRUST` | missing/invalid `apple-app-site-association` or `assetlinks.json` for declared Universal/App Links — category `mobile-platform`, hardness `soft`, severity floor `medium`, owner doc `BAD_IOS.md` + `BAD_ANDROID.md` (v1 downgrade to `hardness: soft, confidence: medium` until §6.7 validity contract lands) |
+| `HLT-051-MOBILE-A11Y` | heuristic accessibility-label coverage on RN screens — category `mobile-a11y`, hardness `soft`, severity floor `low`, owner doc `BAD_RN.md` + `BAD_MOBILE.md` (Advisory) |
 
-`HLT-029-RUST-BAD-BEHAVIOR` is detector-backed now. `HLT-030` through `HLT-043` are detector-backed catalog IDs in the bad-behavior family.
+`HLT-029-RUST-BAD-BEHAVIOR` is detector-backed now. `HLT-030` through `HLT-043` are detector-backed catalog IDs in the bad-behavior family. `HLT-044`–`HLT-051` are detector-backed mobile catalog IDs spanning the `mobile-security`, `mobile-platform`, `mobile-rn`, `mobile-perf`, and `mobile-a11y` categories (see `docs/decisions/mobile_app_support_plan.md` §3).
 
 ## Ownership Boundaries
 

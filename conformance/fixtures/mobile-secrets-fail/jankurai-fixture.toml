@@ -1,0 +1,6 @@
+fixture_id = "mobile-secrets-fail"
+changed_paths = ["apps/mobile/src/screens/LoginScreen.tsx"]
+expected_audit_decision = "block"
+expected_witness_decision = "block"
+expected_rules = ["HLT-044-MOBILE-SECRETS"]
+expected_missing_evidence = []

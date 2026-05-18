@@ -1,0 +1,30 @@
+schema_version = "1.0.0"
+
+# Overdue stanza per mobile_app_support_plan.md §6.2: pinned to a
+# historical date so the overdue-expires mode (severity: low, hardness:
+# soft) fires forever without maintenance. The stanza intentionally does
+# NOT match any of the three manifest-declared permissions
+# (NSCameraUsageDescription / ACCESS_FINE_LOCATION / RECORD_AUDIO), so
+# all three missing-justification findings remain visible alongside this
+# overdue finding.
+[[permission]]
+platform   = "ios"
+key        = "NSLocationWhenInUseUsageDescription"
+owner      = "workspace"
+reason     = "fixture overdue stanza for HLT-045 governance mode"
+proof_path = "docs/architecture.md#mobile-permissions"
+expires    = "1970-01-01"
+
+# Unknown-owner stanza per mobile_app_support_plan.md §6.2: `owner`
+# names a team ID not present in this fixture's agent/owner-map.json
+# (owners are: agent, workspace, standard), so the unknown-owner mode
+# (severity: medium, hardness: soft) fires. The stanza does NOT match
+# any manifest-declared permission, so missing-justification findings
+# remain visible alongside.
+[[permission]]
+platform   = "android"
+key        = "android.permission.READ_CONTACTS"
+owner      = "team-fictional"
+reason     = "fixture unknown-owner stanza for HLT-045 governance mode"
+proof_path = "docs/architecture.md#mobile-permissions"
+expires    = "2099-12-31"

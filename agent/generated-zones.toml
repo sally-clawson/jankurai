@@ -61,6 +61,22 @@ command = "test -z \"$(git status --short)\" && cargo run -p jankurai -- audit .
 read_only = true
 write_policy = "auditor_output"
 
+# Bundle-size baselines per docs/decisions/mobile_app_support_plan.md sec 6.5.
+# Hand-authored stubs in v1 (Jankurai has no mobile app; both baselines ship with not_applicable=true); replaced by auditor output when a real mobile app lands.
+[[zone]]
+path = "agent/baselines/main.bundle-size.ios.json"
+source = "captured-bundle file produced by the deferred `jankurai capture-bundle` subcommand (sec 6.5 + sec 13)"
+command = "cargo run -p jankurai -- audit . --mobile-root <app> --current-bundle-size agent/baselines/current.bundle-size.ios.json && cp agent/baselines/current.bundle-size.ios.json agent/baselines/main.bundle-size.ios.json"
+read_only = true
+write_policy = "auditor_output"
+
+[[zone]]
+path = "agent/baselines/main.bundle-size.android.json"
+source = "captured-bundle file produced by the deferred `jankurai capture-bundle` subcommand (sec 6.5 + sec 13)"
+command = "cargo run -p jankurai -- audit . --mobile-root <app> --current-bundle-size agent/baselines/current.bundle-size.android.json && cp agent/baselines/current.bundle-size.android.json agent/baselines/main.bundle-size.android.json"
+read_only = true
+write_policy = "auditor_output"
+
 [[zone]]
 path = "package-lock.json"
 source = "package.json and packages/*/package.json"

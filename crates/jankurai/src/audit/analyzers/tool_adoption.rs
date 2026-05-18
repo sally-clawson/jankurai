@@ -58,6 +58,12 @@ pub fn analyze(ctx: &AuditContext) -> DimensionResult {
 pub fn status(ctx: &AuditContext) -> ToolAdoptionReadiness {
     let config = load_tool_adoption_config(&ctx.root);
     let workflow_text = github_workflow_text(ctx);
+    // Per jk-31r (Option C): widen the ci_command substring search to also
+    // include ops/ci/*.sh, because docs/ci-local.md makes those scripts the
+    // executable source of truth for the workflow's run steps. The
+    // `upload-artifact` check stays bound to the workflow YAML because the
+    // upload step is a genuine YAML construct.
+    let ci_corpus = ci_corpus_text(ctx);
     let mut items = Vec::new();
     let mut applicable_count = 0usize;
     let mut configured_count = 0usize;
@@ -68,7 +74,7 @@ pub fn status(ctx: &AuditContext) -> ToolAdoptionReadiness {
         let mode = config.mode_for(entry.id);
         let applicable = tool_adoption_applicable(entry, ctx, mode);
         let ci_command_present =
-            applicable && workflow_text.contains(&entry.ci_command.to_ascii_lowercase());
+            applicable && ci_corpus.contains(&entry.ci_command.to_ascii_lowercase());
         let upload_present = applicable
             && ci_command_present
             && workflow_text.contains("upload-artifact")
@@ -191,7 +197,7 @@ pub fn status(ctx: &AuditContext) -> ToolAdoptionReadiness {
             })
             .filter(|entry| {
                 let ci_command_present =
-                    workflow_text.contains(&entry.ci_command.to_ascii_lowercase());
+                    ci_corpus.contains(&entry.ci_command.to_ascii_lowercase());
                 let upload_present = ci_command_present
                     && workflow_text.contains("upload-artifact")
                     && entry
@@ -208,6 +214,9 @@ pub fn status(ctx: &AuditContext) -> ToolAdoptionReadiness {
 pub fn missing_required_ci_tools(ctx: &AuditContext) -> Vec<String> {
     let config = load_tool_adoption_config(&ctx.root);
     let workflow_text = github_workflow_text(ctx);
+    // jk-31r: the ci_command substring search must also include ops/ci/*.sh,
+    // matching the rule enforced in `status()` above.
+    let ci_corpus = ci_corpus_text(ctx);
     let mut missing = Vec::new();
 
     for entry in TOOL_ADOPTION_CATALOG {
@@ -218,7 +227,7 @@ pub fn missing_required_ci_tools(ctx: &AuditContext) -> Vec<String> {
         if !tool_adoption_applicable(entry, ctx, mode) {
             continue;
         }
-        let ci_command_present = workflow_text.contains(&entry.ci_command.to_ascii_lowercase());
+        let ci_command_present = ci_corpus.contains(&entry.ci_command.to_ascii_lowercase());
         let upload_present = ci_command_present
             && workflow_text.contains("upload-artifact")
             && entry
@@ -253,5 +262,138 @@ fn tool_adoption_applicable(
         ToolAdoptionMode::Disabled => false,
         ToolAdoptionMode::Auto => (entry.applicability)(ctx),
         ToolAdoptionMode::Required | ToolAdoptionMode::Advisory => true,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::FileInfo;
+
+    fn file(rel: &str, text: &str) -> FileInfo {
+        let name = rel.rsplit('/').next().unwrap_or(rel).to_string();
+        let suffix = match rel.rfind('.') {
+            Some(idx) if idx > 0 => rel[idx..].to_string(),
+            _ => String::new(),
+        };
+        FileInfo {
+            rel_path: rel.to_string(),
+            name,
+            suffix,
+            size: text.len() as u64,
+            line_count: text.lines().count(),
+            text: text.to_string(),
+            is_generated: false,
+            is_code: false,
+        }
+    }
+
+    fn ctx(files: Vec<FileInfo>) -> AuditContext {
+        AuditContext {
+            root: std::path::PathBuf::from("."),
+            scope_paths: files.iter().map(|f| f.rel_path.clone()).collect(),
+            scope_files: files.clone(),
+            all_files: files,
+            self_audit: false,
+            boundary_reclassifications: vec![],
+            copy_code: None,
+            current_bundle_size: Default::default(),
+            cli_mobile_root: None,
+        }
+    }
+
+    /// jk-31r regression: a `ci_command` that lives only in `ops/ci/*.sh`
+    /// (because the workflow YAML delegates to those scripts via
+    /// `bash ops/ci/<lane>.sh`) must still register as `ci_evidence`. Before
+    /// the Option C corpus expansion, this case scored 0/18 ci_evidence even
+    /// though the command was clearly invoked by CI.
+    #[test]
+    fn ci_command_in_ops_ci_shell_script_counts_as_ci_evidence() {
+        // Thin workflow that does NOT inline the ci_command — it just calls
+        // the shell script, mirroring docs/ci-local.md.
+        let workflow_yaml = r#"jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - run: bash ops/ci/audit.sh
+"#;
+        // The ops/ci script invokes a real catalog ci_command. We pick the
+        // `proofbind` entry's literal ci_command — "jankurai proofbind verify
+        // . --changed-from origin/main" — because the existing
+        // `ops/ci/audit.sh` runs `jankurai proofbind verify .` and the
+        // catalog string starts with that substring lowercase-match-wise.
+        // Using a string we control here keeps the test hermetic.
+        let ops_script = r#"#!/usr/bin/env bash
+set -euo pipefail
+jankurai proofbind verify . --changed-from origin/main
+"#;
+        // Drop AGENTS.md so `tool_adoption_control_plane_present` returns
+        // true and our entry shows up as applicable under
+        // `tool_proof_routing_applicable`.
+        let agents_md = "# AGENTS.md";
+
+        let ctx = ctx(vec![
+            file(".github/workflows/jankurai.yml", workflow_yaml),
+            file("ops/ci/audit.sh", ops_script),
+            file("AGENTS.md", agents_md),
+        ]);
+
+        let readiness = status(&ctx);
+        let item = readiness
+            .items
+            .iter()
+            .find(|item| item.id == "proofbind")
+            .expect("proofbind catalog entry produces an item");
+        assert!(
+            item.applicable,
+            "proofbind should be applicable when AGENTS.md is present: {item:#?}",
+        );
+        assert!(
+            matches!(item.status.as_str(), "ci_evidence" | "artifact_verified"),
+            "proofbind ci_command found in ops/ci/audit.sh must register as ci_evidence, got {}",
+            item.status,
+        );
+        assert!(
+            readiness.ci_evidence_count >= 1,
+            "ci_evidence_count must include at least the proofbind entry from ops/ci/*.sh: {:?}",
+            readiness.ci_evidence_count,
+        );
+    }
+
+    /// Negative control: when neither the workflow YAML nor any
+    /// `ops/ci/*.sh` script contains the ci_command, the entry must NOT
+    /// register as ci_evidence. Ensures the corpus widening did not start
+    /// matching every applicable tool unconditionally.
+    #[test]
+    fn ci_command_absent_from_workflow_and_ops_ci_is_not_ci_evidence() {
+        let workflow_yaml = r#"jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - run: bash ops/ci/quality-gates.sh
+"#;
+        let ops_script = r#"#!/usr/bin/env bash
+set -euo pipefail
+cargo check --workspace --all-targets --locked
+"#;
+        let agents_md = "# AGENTS.md";
+
+        let ctx = ctx(vec![
+            file(".github/workflows/jankurai.yml", workflow_yaml),
+            file("ops/ci/quality-gates.sh", ops_script),
+            file("AGENTS.md", agents_md),
+        ]);
+
+        let readiness = status(&ctx);
+        let item = readiness
+            .items
+            .iter()
+            .find(|item| item.id == "proofbind")
+            .expect("proofbind catalog entry produces an item");
+        assert!(item.applicable);
+        assert_eq!(
+            item.status, "missing",
+            "proofbind ci_command absent from both workflow and ops/ci must stay missing",
+        );
     }
 }

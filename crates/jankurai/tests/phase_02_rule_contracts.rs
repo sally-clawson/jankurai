@@ -75,7 +75,10 @@ fn every_rule_lane_is_valid() {
                 "observability",
                 "audit",
                 "copy-code",
-                "release"
+                "release",
+                "mobile-fast",
+                "mobile-bundle",
+                "mobile-e2e"
             ]
             .contains(&rule.lane),
             "Rule {} has invalid lane: {}",
@@ -138,6 +141,10 @@ fn every_high_or_critical_rule_has_cap_key() {
                 "HLT-003-OWNERLESS-PATH",
                 "HLT-004-UNMAPPED-PROOF",
                 "HLT-017-OPAQUE-OBSERVABILITY",
+                // HLT-045-MOBILE-PERMISSIONS is dimension-driven (policy-manifest
+                // gap; three-mode shape per mobile_app_support_plan.md sec 6.3),
+                // not cap-driven — no recurring rule-class cap rolls up here.
+                "HLT-045-MOBILE-PERMISSIONS",
             ]
             .contains(&rule.id)
             {
@@ -205,10 +212,21 @@ fn confidence_policy_is_consistent_with_severity() {
 
 #[test]
 fn rule_count_matches_expected() {
-    assert_eq!(rules::all().len(), 43, "Expected exactly 43 stable rules");
+    // HLT-047-MOBILE-STORAGE landed in sub-commit 4a (jk-369.9) per
+    // docs/decisions/mobile_app_support_plan.md sec 7.1; combined with
+    // HLT-044/HLT-045/HLT-046/HLT-048 already merged on the build branch
+    // plus HLT-050-MOBILE-DEEPLINK-TRUST (iOS half, jk-369.15, sub-commit
+    // 4i.a) the canonical mobile family brings the rule total to 49. Adding
+    // HLT-049-MOBILE-BUNDLE-SIZE (sub-commit 4g, bead jk-369.12) lifts it
+    // to 50, then HLT-051-MOBILE-A11Y (sub-commit 4i, bead jk-369.16) lifts
+    // it to 51.
+    assert_eq!(rules::all().len(), 51, "Expected exactly 51 stable rules");
 }
 
 #[test]
 fn cap_count_matches_expected() {
-    assert_eq!(caps::CAP_SPECS.len(), 46, "Expected exactly 46 caps");
+    // HLT-047-MOBILE-STORAGE adds the `mobile-storage-key-sensitive` cap
+    // per docs/decisions/mobile_app_support_plan.md sec 7.1; bumps count
+    // to 47.
+    assert_eq!(caps::CAP_SPECS.len(), 47, "Expected exactly 47 caps");
 }

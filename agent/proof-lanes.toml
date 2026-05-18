@@ -207,3 +207,50 @@ purpose = "verify UX QA"
 name = "observability"
 command = "cargo run -p jankurai -- . --json target/jankurai/observability-score.json --md target/jankurai/observability-score.md"
 purpose = "verify telemetry and repair receipt surfaces"
+
+# Mobile lanes per docs/decisions/mobile_app_support_plan.md sec 5 + 6.5.
+# Registered with empty `rules_covered = []` in sub-commit 4a (jk-369.2); each
+# HLT-044..051 ID is appended to the appropriate lane (`mobile-fast` for
+# HLT-044..048 and HLT-050..051, `mobile-bundle` for HLT-049) in the per-rule
+# sub-commits 4b–4i. `mobile-e2e` stays empty in v1 by design (sec 5):
+# the lane is reserved for Maestro/Detox integration in v2 and intentionally
+# exits non-zero so a CI system that opts in cannot falsely mark it PASS.
+
+[[lane]]
+name = "mobile-fast"
+command = "cargo test -p jankurai mobile_bad_behavior"
+purpose = "run the mobile static-scan detector suite (HLT-044..048 + HLT-050..051; HLT-049 routes to mobile-bundle)"
+command_id = "lane.mobile-fast"
+kind = "static"
+cost = 10
+rules_covered = ["HLT-044-MOBILE-SECRETS", "HLT-045-MOBILE-PERMISSIONS", "HLT-046-MOBILE-PRIVACY-MANIFEST", "HLT-047-MOBILE-STORAGE", "HLT-048-MOBILE-NATIVE-ARCH", "HLT-050-MOBILE-DEEPLINK-TRUST", "HLT-051-MOBILE-A11Y"]
+required_artifacts = []
+timeout_seconds = 900
+requires_network = false
+destructive = false
+
+[[lane]]
+name = "mobile-bundle"
+command = "cargo test -p jankurai mobile_bad_behavior::hlt049"
+purpose = "run the HLT-049 mobile bundle-size detector against the seeded baselines and any current-measurement file"
+command_id = "lane.mobile-bundle"
+kind = "static"
+cost = 10
+rules_covered = ["HLT-049-MOBILE-BUNDLE-SIZE"]
+required_artifacts = []
+timeout_seconds = 900
+requires_network = false
+destructive = false
+
+[[lane]]
+name = "mobile-e2e"
+command = "echo 'mobile-e2e v1 placeholder — Maestro/Detox integration deferred per §13; opt out via profile optionalLanes' && exit 2"
+purpose = "Reserved for Maestro/Detox E2E integration (v2); v1 exits non-zero by design"
+command_id = "lane.mobile-e2e"
+kind = "build"
+cost = 0
+rules_covered = []
+required_artifacts = []
+timeout_seconds = 10
+requires_network = true
+destructive = false

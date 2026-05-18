@@ -1,0 +1,10 @@
+# Mobile allowlist per docs/decisions/mobile_app_support_plan.md sec 6.8 + 7.
+# Path-scoped suppression list for mobile hard-block findings (HLT-044 and
+# HLT-047 in v1). Schema: schemas/mobile-allowlist.schema.json.
+#
+# Empty in v1 (Jankurai has no mobile surface of its own). R6-8: HLT-047
+# entries' path_glob must NOT contain '**'; violations fire as
+# mode: allowlist-malformed.
+
+schema_version = "1.0.0"
+entry = []

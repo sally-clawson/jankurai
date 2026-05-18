@@ -1,5 +1,5 @@
 <!-- jankurai-badge:start -->
-[![Jankurai score: 97/100](agent/jankurai-badge.svg)](agent/baselines/main.repo-score.json)
+[![Jankurai score: 95/100](agent/jankurai-badge.svg)](agent/baselines/main.repo-score.json)
 <!-- jankurai-badge:end -->
 
 <p align="center">
@@ -454,6 +454,14 @@ Jankurai's tool adoption catalog ([`agent/tool-adoption.toml`](agent/tool-adopti
 | `release-bad-behavior` | advisory | Release tag, artifact, provenance, and rollback bad-behavior checks |
 | `web-security-bad-behavior` | auto | Vite exposure, client secret, browser token storage, and credentialed wildcard CORS checks |
 | `repo-rot-bad-behavior` | advisory | Active-source old, backup, copy, archive, and hard-disabled-code checks |
+
+### Mobile Coverage Profiles
+
+Non-normative reference profiles for mobile audit. Selecting one at `jankurai init` time scaffolds the mobile control files, baselines, and proof lanes that the mobile rule family (`HLT-044`–`HLT-051`) expects. Profile is intent; audit-time gating is empirical (file presence) — see `docs/decisions/mobile_app_support_plan.md` §5 and §6.1.
+
+| Coverage | Profile docs |
+| --- | --- |
+| TypeScript-on-React-Native mobile coverage | [`expo-ts`](docs/profiles/expo-ts.md) (Expo managed), [`rn-bare-ts`](docs/profiles/rn-bare-ts.md) (React Native bare) |
 
 ### Copy-code redundancy audit
 

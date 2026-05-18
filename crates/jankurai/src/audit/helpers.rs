@@ -55,6 +55,25 @@ pub struct AuditContext {
     pub self_audit: bool,
     pub boundary_reclassifications: Vec<BoundaryReclassification>,
     pub copy_code: Option<crate::audit::copy_code::CopyCodeReport>,
+    /// Per-platform `--current-bundle-size <PATH>` overrides per
+    /// `docs/decisions/mobile_app_support_plan.md` sec 6.5. Maps the
+    /// platform value parsed from each supplied JSON file (`"ios"` or
+    /// `"android"`) to the override path. Empty when the flag was not
+    /// supplied (HLT-049 falls back to the canonical default path
+    /// `agent/baselines/current.bundle-size.<platform>.json` per
+    /// platform). Duplicate-platform rejection happens at CLI parse
+    /// time before this map is constructed; this map is guaranteed to
+    /// have at most one entry per platform.
+    pub current_bundle_size: std::collections::BTreeMap<String, std::path::PathBuf>,
+    /// Explicit mobile sub-root override per
+    /// `docs/decisions/mobile_app_support_plan.md` sec 6.1 step 1.
+    /// When `Some`, every `detect_mobile_surface(&ctx.root, …)` call
+    /// site passes this path through verbatim (no auto-detection).
+    /// Path validation (exists, is directory, lives under `ctx.root`)
+    /// happens at CLI-parse time before this field is populated
+    /// (jk-5oc.1). Stored as a path relative to `ctx.root` (or
+    /// absolute when the validator could not strip the prefix).
+    pub cli_mobile_root: Option<std::path::PathBuf>,
 }
 
 pub fn weight_for(name: &str) -> u32 {
@@ -425,6 +444,28 @@ pub fn github_workflow_text(ctx: &AuditContext) -> String {
         .all_files
         .iter()
         .filter(|f| f.rel_path.starts_with(".github/workflows/"))
+    {
+        text.push('\n');
+        text.push_str(&file.text.to_ascii_lowercase());
+    }
+    text
+}
+
+/// Returns the concatenated lowercased text of every `.github/workflows/*.yml`
+/// file plus every `ops/ci/**/*.sh` shell script.
+///
+/// `docs/ci-local.md` declares `ops/ci/*.sh` the executable source of truth for
+/// CI / local-CI parity: the workflow YAML files are intentionally thin and
+/// delegate to `bash ops/ci/<lane>.sh`. To detect Jankurai tool adoption
+/// (catalog `ci_command` substrings), the audit corpus must include both the
+/// workflow YAML AND the shell scripts those workflows execute. See
+/// `crates/jankurai/src/audit/analyzers/tool_adoption.rs` for the consumer.
+pub fn ci_corpus_text(ctx: &AuditContext) -> String {
+    let mut text = github_workflow_text(ctx);
+    for file in ctx
+        .all_files
+        .iter()
+        .filter(|f| f.rel_path.starts_with("ops/ci/") && f.suffix == ".sh")
     {
         text.push('\n');
         text.push_str(&file.text.to_ascii_lowercase());
@@ -1181,7 +1222,13 @@ pub fn weak_name_hits(_ctx: &AuditContext) -> Vec<String> {
 
 pub fn missing_owner_paths(ctx: &AuditContext) -> Vec<String> {
     let Some(map) = load_owner_map(ctx) else {
-        return vec![];
+        // Absent `agent/owner-map.json` ⇒ every auditable manifest path is
+        // ownerless by definition. Per `docs/decisions/mobile_app_support_plan.md`
+        // sec 6.3 (composition with HLT-045 owner-map-absent advisory, bead
+        // jk-blv), HLT-003-OWNERLESS-PATH must fire globally in this
+        // bootstrap case so the operator sees the primary setup-gap signal
+        // alongside the auxiliary HLT-045 advisory.
+        return auditable_manifest_paths(ctx);
     };
     auditable_manifest_paths(ctx)
         .into_iter()

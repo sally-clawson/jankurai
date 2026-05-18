@@ -82,6 +82,20 @@ pub struct RuleSpec {
     pub name: &'static str,
     pub category: &'static str,
     pub tlr: &'static str,
+    /// UX/category hint only — NOT the proof-lane router.
+    ///
+    /// Values like `"fast"`, `"security"`, `"mobile-fast"`, etc. here are
+    /// human-facing categorization labels surfaced in reports and tooling,
+    /// not the authoritative mapping from rule → proof lane.
+    ///
+    /// The canonical proof-lane routing source is `agent/proof-lanes.toml`,
+    /// which declares each lane and its `rules_covered` set. The load-bearing
+    /// invariant — every mobile rule resolves to a registered lane id — is
+    /// enforced by the `mobile_proof_lane_rules_resolve_to_registered_ids`
+    /// test in `crates/jankurai/tests/mobile_bad_behavior.rs`.
+    ///
+    /// Do not rely on this field for routing decisions; consult
+    /// `agent/proof-lanes.toml` instead.
     pub lane: &'static str,
     pub docs_url: &'static str,
     pub owner_hint: &'static str,
@@ -923,6 +937,261 @@ pub const RULES: &[RuleSpec] = &[
         standard_section: "Copy-Code Redundancy",
         cap_key: Some("severe-duplication-in-product-code"),
         confidence_policy: ConfidencePolicy::High,
+    },
+    // HLT-044 lands per mobile_app_support_plan.md sec 10 sub-commit 4b. Mobile
+    // secret-pattern leak detector reusing the HLT-010 matchers from
+    // `secret_patterns.rs`. Non-doubling suppression: a secret-pattern hit at
+    // `MobileSurface::is_mobile_path(p) == true` fires HLT-044 only;
+    // `is_mobile_path(p) == false` fires HLT-010 only (sec 6.1 lines 658-694).
+    RuleSpec {
+        id: "HLT-044-MOBILE-SECRETS",
+        name: "Mobile bundle or asset carries secret-like material",
+        category: "security",
+        tlr: "Security, secrets, agency",
+        lane: "security",
+        docs_url: "docs/BAD_MOBILE.md",
+        owner_hint: "@neverhuman",
+        evidence_kind: "repository-scan",
+        severity: "critical",
+        repairable: true,
+        repair_eligibility: RepairEligibility::NeverAuto,
+        repair_risk: RepairRisk::Critical,
+        repair_reason:
+            "client-side secret exposure requires human-led rotation and incident review",
+        status: RuleStatus::Stable,
+        standard_section: "Mobile Secrets",
+        // Shares HLT-010's cap_key per mobile_app_support_plan.md §3 footnote:
+        // HLT-044 reuses HLT-010 secret-pattern matchers and the score cap
+        // semantics ride along — a leak is a leak whether it surfaces via the
+        // mobile-secrets detector or the secret-sprawl scanner.
+        cap_key: Some("secret-like-content-detected"),
+        confidence_policy: ConfidencePolicy::High,
+    },
+    // HLT-045 lands per mobile_app_support_plan.md sec 6.3 sub-commit 4c (bead
+    // jk-369.7 — 4.3a). Permission-justification detector across three module
+    // halves (iOS `Info.plist`, Android `AndroidManifest.xml`, Expo `app.json`)
+    // all returning the canonical `HLT-045-MOBILE-PERMISSIONS` rule_id (NOT
+    // split IDs HLT-045-IOS/HLT-045-ANDROID etc) per sec C catalog assertion.
+    //
+    // 4.3a (jk-369.7) shipped missing-justification mode — manifest
+    // declares a permission with no matching `[[permission]]` stanza in
+    // `agent/mobile-permissions.toml`. 4.3b (jk-blv) extended the rule
+    // with three governance modes (overdue-expires / unknown-owner /
+    // owner-map-absent advisory) that ride on the same canonical rule_id
+    // and carry mode-specific severity/hardness evidence labels (the
+    // `severity` field below remains the missing-justification floor of
+    // `high` — the 4.3b modes emit advisories at low/medium via
+    // evidence labels).
+    RuleSpec {
+        id: "HLT-045-MOBILE-PERMISSIONS",
+        name: "Mobile permission declared without justification",
+        category: "security",
+        tlr: "Security, secrets, agency",
+        lane: "security",
+        docs_url: "docs/BAD_MOBILE.md",
+        owner_hint: "@neverhuman",
+        evidence_kind: "policy-manifest",
+        severity: "high",
+        repairable: true,
+        repair_eligibility: RepairEligibility::HumanRequired,
+        repair_risk: RepairRisk::High,
+        repair_reason:
+            "permission justification edits require platform-policy review (review boards / store policy) and cannot be automated",
+        status: RuleStatus::Stable,
+        standard_section: "Mobile Permissions",
+        // Dimension-driven, not capped: a missing justification is a
+        // policy-manifest gap, not a recurring secret/leak class. Sec 6.3
+        // documents the three-mode shape; no per-mode cap rolls up here.
+        cap_key: None,
+        confidence_policy: ConfidencePolicy::High,
+    },
+    // HLT-046 lands per mobile_app_support_plan.md sec 10 sub-commit 4d
+    // (jk-369.8). iOS PrivacyInfo.xcprivacy presence + plist parse +
+    // NSPrivacyAccessedAPITypes non-empty. v1 ships at hardness=soft,
+    // confidence=medium (severity=medium drives the soft hardness) per the
+    // §3 v1 downgrade; API-call coverage is the v2 promotion criterion in
+    // §6.7.
+    RuleSpec {
+        id: "HLT-046-MOBILE-PRIVACY-MANIFEST",
+        name: "iOS PrivacyInfo.xcprivacy missing, unparseable, or empty",
+        category: "mobile-platform",
+        tlr: "Platform store compliance",
+        lane: "mobile-fast",
+        docs_url: "docs/BAD_IOS.md",
+        owner_hint: "@neverhuman",
+        evidence_kind: "manifest-scan",
+        // v1 downgrade: severity floor `medium` per §3 v1 table; the
+        // promotion to `high`/`critical` is gated on §6.7 API-coverage.
+        severity: "medium",
+        repairable: true,
+        repair_eligibility: RepairEligibility::HumanRequired,
+        repair_risk: RepairRisk::Medium,
+        repair_reason:
+            "privacy manifest entries must reflect the app's actual required-reason API usage; humans must enumerate the categories before audit can re-pass",
+        status: RuleStatus::Stable,
+        standard_section: "Mobile Privacy Manifest",
+        cap_key: None,
+        confidence_policy: ConfidencePolicy::Medium,
+    },
+    // HLT-047 lands per mobile_app_support_plan.md sec 10 sub-commit 4a /
+    // sec 7.1 storage-key pattern enumeration. Storage-key detector consumes
+    // AsyncStorage / UserDefaults / SharedPreferences / SQLite column names
+    // and classifies each against the four §7.1 patterns
+    // (credential -> token -> session -> pii, first-match-wins). Gated through
+    // `MobileSurface` (`has_rn OR has_ios_target OR has_android_target`).
+    RuleSpec {
+        id: "HLT-047-MOBILE-STORAGE",
+        name: "Mobile storage key looks like credential, token, session, or PII material",
+        category: "security",
+        tlr: "Security, secrets, agency",
+        lane: "security",
+        docs_url: "docs/BAD_MOBILE.md",
+        owner_hint: "@neverhuman",
+        evidence_kind: "repository-scan",
+        severity: "high",
+        repairable: true,
+        repair_eligibility: RepairEligibility::NeverAuto,
+        repair_risk: RepairRisk::High,
+        repair_reason:
+            "storage-key leaks of credentials/tokens/PII require human-led rotation, secure-store migration, and review",
+        status: RuleStatus::Stable,
+        standard_section: "Mobile Storage",
+        // Distinct cap_key from HLT-044/HLT-010 — storage-key classification
+        // is a different signal class from raw secret-pattern matches.
+        cap_key: Some("mobile-storage-key-sensitive"),
+        confidence_policy: ConfidencePolicy::High,
+    },
+    // HLT-048 lands per mobile_app_support_plan.md sec 10 sub-commit 4f. Fires
+    // when React Native >= 0.82 is declared in `package.json` AND either
+    // `newArchEnabled` is false (or unset) in `app.json`, or Hermes is not
+    // the active JS engine (`expo.jsEngine != "hermes"` / missing). Per sec 3
+    // the rule ships at `hardness: soft, confidence: high` — `severity:
+    // "medium"` drives `hardness_for_severity` ⇒ "soft", and the explicit
+    // `confidence_policy: ConfidencePolicy::High` overrides the
+    // severity-derived confidence per `FindingBuilder::add_with_rule`.
+    RuleSpec {
+        id: "HLT-048-MOBILE-NATIVE-ARCH",
+        name: "React Native legacy architecture or non-Hermes JS engine on RN >= 0.82",
+        category: "security",
+        tlr: "Security, secrets, agency",
+        lane: "fast",
+        docs_url: "docs/BAD_RN.md",
+        owner_hint: "@neverhuman",
+        evidence_kind: "repository-scan",
+        severity: "medium",
+        repairable: true,
+        repair_eligibility: RepairEligibility::AgentAssisted,
+        repair_risk: RepairRisk::Medium,
+        repair_reason:
+            "flipping `newArchEnabled` / `jsEngine` is mechanical but a downstream rebuild + smoke is required before merge",
+        status: RuleStatus::Stable,
+        standard_section: "Mobile Native Architecture",
+        cap_key: None,
+        confidence_policy: ConfidencePolicy::High,
+    },
+    // HLT-049 lands per mobile_app_support_plan.md sec 10 sub-commit 4g. Per-
+    // platform bundle-size regression detector. Skip-silent semantics per sec
+    // 6.5: if either the baseline or current-measurement file is absent or
+    // either side has `not_applicable: true`, the detector emits nothing.
+    // Required-field gate per sec 6.1: `has_rn` AND the matching baseline's
+    // `not_applicable` is `false`. Lane routing: `mobile-bundle` (NOT
+    // `mobile-fast`) per sec 6.5 separation rationale.
+    RuleSpec {
+        id: "HLT-049-MOBILE-BUNDLE-SIZE",
+        name: "Mobile bundle-size regression vs baseline",
+        category: "mobile-perf",
+        tlr: "Performance, mobile bundle weight",
+        lane: "mobile-bundle",
+        docs_url: "docs/BAD_MOBILE.md",
+        owner_hint: "@neverhuman",
+        evidence_kind: "repository-scan",
+        severity: "medium",
+        repairable: true,
+        repair_eligibility: RepairEligibility::AgentAssisted,
+        repair_risk: RepairRisk::Medium,
+        repair_reason:
+            "bundle-size regressions are advisory soft-block findings; remediation requires investigating new dependencies or asset growth and either narrowing or ratcheting the baseline after review",
+        status: RuleStatus::Stable,
+        standard_section: "Mobile Bundle Size",
+        cap_key: None,
+        confidence_policy: ConfidencePolicy::High,
+    },
+    // HLT-050 lands per mobile_app_support_plan.md sec 10 sub-commit 4i (split
+    // by epic-quality-pass into 4.9a iOS half — bead jk-369.15 — and 4.9b
+    // Android half — bead jk-i7k). Universal/App-Link trust detector across
+    // two module halves (iOS `apple-app-site-association`, Android
+    // `assetlinks.json`) both returning the canonical
+    // `HLT-050-MOBILE-DEEPLINK-TRUST` rule_id (NOT split IDs HLT-050-IOS /
+    // HLT-050-ANDROID) per sec C catalog assertion.
+    //
+    // v1 scope (this bead, 4.9a iOS half): local file presence + JSON
+    // parseability + required-key presence (`applinks.details` for AASA).
+    // Live CDN/HTTPS fetch + cert-fingerprint + bundle-ID matching are
+    // deferred to v2 per sec 6.7 promotion criterion. The detector ships
+    // at the §3 v1 downgrade — `severity: medium`, `hardness: soft`,
+    // `confidence: medium` — until §6.7 validity contract lands.
+    RuleSpec {
+        id: "HLT-050-MOBILE-DEEPLINK-TRUST",
+        name: "Mobile deep-link trust manifest missing or malformed",
+        category: "security",
+        tlr: "Security, secrets, agency",
+        lane: "security",
+        docs_url: "docs/BAD_IOS.md",
+        owner_hint: "@neverhuman",
+        evidence_kind: "policy-manifest",
+        // §3 v1 downgrade: severity medium (drives hardness soft via
+        // hardness_for_severity) so the rule rides as advisory in v1.
+        // Promotion to severity high requires the §6.7 validity contract.
+        severity: "medium",
+        repairable: true,
+        repair_eligibility: RepairEligibility::HumanRequired,
+        repair_risk: RepairRisk::Medium,
+        repair_reason:
+            "deep-link manifest edits require platform-policy review (associated-domain entitlements, cert fingerprints) and cannot be automated",
+        status: RuleStatus::Stable,
+        standard_section: "Mobile Deeplink Trust",
+        // Dimension-driven, not capped: a malformed AASA / assetlinks
+        // manifest is a policy-manifest gap, not a recurring leak class.
+        cap_key: None,
+        // §3 v1 downgrade: confidence medium (presence-only, not validity).
+        confidence_policy: ConfidencePolicy::Medium,
+    },
+    // HLT-051 lands per mobile_app_support_plan.md sec 3 + sec 10 sub-commit 4i
+    // (bead jk-369.16 — 4.10). Heuristic accessibility-label coverage on React
+    // Native screens: interactive primitives (`TouchableOpacity`, `Pressable`,
+    // `Button`, `TouchableHighlight`, `TouchableWithoutFeedback`,
+    // `TouchableNativeFeedback`) used without an `accessibilityLabel` prop on
+    // an RN surface (`MobileSurface::has_rn == true`, NOT plain web React) fire
+    // this rule at the documented advisory severity (`low` / `soft` / medium
+    // confidence per the heuristic-soft contract). The rule is intentionally a
+    // soft signal: false positives are possible (label set on a parent
+    // wrapper, label sourced from a translation function the AST scan cannot
+    // resolve) and the remediation is "expose an accessibilityLabel" rather
+    // than a hard-block correctness issue.
+    RuleSpec {
+        id: "HLT-051-MOBILE-A11Y",
+        name: "Mobile RN screen lacks accessibilityLabel coverage on interactive elements",
+        category: "a11y",
+        tlr: "Accessibility, mobile-rn",
+        lane: "fast",
+        docs_url: "docs/BAD_RN.md",
+        owner_hint: "@neverhuman",
+        evidence_kind: "repository-scan",
+        severity: "low",
+        repairable: true,
+        repair_eligibility: RepairEligibility::AgentAssisted,
+        repair_risk: RepairRisk::Low,
+        repair_reason:
+            "adding an accessibilityLabel is a localized JSX edit; reviewers still need to confirm the label text reads correctly on platform screen readers",
+        status: RuleStatus::Stable,
+        standard_section: "Mobile A11y",
+        // Heuristic rule: no rolled-up cap. A11y coverage gaps are dimension-
+        // driven and surface through the per-screen advisory rollup.
+        cap_key: None,
+        // Heuristic — false positives are real (label sourced from i18n
+        // helper, parent-wrapper labels), confidence floor sits at Medium per
+        // mobile_app_support_plan.md sec 3.
+        confidence_policy: ConfidencePolicy::Medium,
     },
 ];
 

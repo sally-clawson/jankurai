@@ -294,6 +294,8 @@ mod tests {
                 suppresses_python_stack_caps: false,
             }],
             copy_code: None,
+            current_bundle_size: Default::default(),
+            cli_mobile_root: None,
         }
     }
 

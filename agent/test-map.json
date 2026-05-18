@@ -133,6 +133,10 @@
       "command": "cargo run -p jankurai -- adapters verify",
       "purpose": "verify thin IDE adapter pointers"
     },
+    ".beads/": {
+      "command": "bd stats",
+      "purpose": "verify the beads database is importable and the issue inventory is accessible"
+    },
     ".agents/": {
       "command": "cargo run -p jankurai -- adapters verify",
       "purpose": "verify thin agent adapter pointers"
@@ -140,6 +144,10 @@
     "agent/": {
       "command": "just score",
       "purpose": "verify machine-readable maps and policy remain scannable"
+    },
+    "agent/allowlist-justifications.md": {
+      "command": "cargo test -p jankurai bundled_profile_contract",
+      "purpose": "verify the mobile allowlist-justifications bootstrap stub stays declared in expo-ts and rn-bare-ts profile generatedPaths (R6-1) so first-allowlist proof_path anchors resolve per mobile_app_support_plan.md sec 5 / sec 6.8; owned by @neverhuman (Jankurai maintainer handle)"
     },
     "agent/coverage-sources.toml": {
       "command": "cargo test -p jankurai --test coverage_audit_smoke && just score",
@@ -161,13 +169,145 @@
       "command": "just score",
       "purpose": "verify docs remain agent-readable and routed"
     },
+    "docs/BAD_MOBILE.md": {
+      "command": "cargo test -p jankurai --test mobile_bad_behavior bad_mobile_md_carries_remediation_subsections_for_hlt044_and_hlt047",
+      "purpose": "verify BAD_MOBILE.md HLT-044/HLT-047 Remediation subsections, pattern-class structure, and the 6-row signal-taxonomy table; owned by @neverhuman (Jankurai maintainer handle)"
+    },
     "docs/COVERAGE_*.md": {
       "command": "just score",
       "purpose": "verify coverage evidence docs remain routed through the score lane"
     },
+    "docs/BAD_EXPO.md": {
+      "command": "just check",
+      "purpose": "verify the Expo bad-behavior catalog renders cleanly with required sections and intact follow-up reference"
+    },
+    "docs/BAD_RN.md": {
+      "command": "just check",
+      "purpose": "verify the React Native bad-behavior catalog stays routed and reviewed by @neverhuman"
+    },
+    "docs/BAD_IOS.md": {
+      "command": "just check",
+      "purpose": "verify the iOS platform-surface bad-behavior catalog stays present and well-formed for the mobile rule family (HLT-045 iOS half, HLT-046, HLT-047 iOS surface, HLT-050 iOS half)"
+    },
+    "docs/BAD_ANDROID.md": {
+      "command": "just check",
+      "purpose": "verify the Android platform-surface bad-behavior catalog stays present and well-formed for the mobile rule family (HLT-045 Android half, HLT-047 Android surface, HLT-050 Android half)"
+    },
+    "docs/profiles/rn-bare-ts.md": {
+      "command": "just check",
+      "purpose": "verify the rn-bare-ts profile reference doc renders cleanly with the six required sec 5 sections (no Deferred lanes subsection per plan sec 5 line 408) and is reviewed by @neverhuman"
+    },
+    "docs/profiles/expo-ts.md": {
+      "command": "just check",
+      "purpose": "verify the Expo (TypeScript) profile reference doc stays present with the six sec 5 sections (summary, manifest summary copied verbatim from the JSON template, rules emitting HLT-044 through HLT-051, adoption notes, first-run story including deferred-lanes subsection, adoption skip-list) per mobile_app_support_plan.md sec 5; owned by @neverhuman (Jankurai maintainer handle)"
+    },
     "conformance/": {
       "command": "just conformance",
       "purpose": "verify seed conformance fixtures and expected decisions remain present"
+    },
+    "conformance/fixtures/mobile-hl3-pass-minimal/": {
+      "command": "cargo test -p jankurai --test conformance_smoke",
+      "purpose": "verify the §6.2 mobile-hl3-pass-minimal fixture (expo-ts profile, native targets, app.json) stays present and asserts zero HLT-044..HLT-051 findings; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/fixtures/mobile-monorepo-hl3-pass-minimal/": {
+      "command": "cargo test -p jankurai --test conformance_smoke",
+      "purpose": "verify the §6.2 mobile-monorepo-hl3-pass-minimal fixture (apps/mobile/ react-native + apps/mobile/ios/ + apps/mobile/android/) asserts the §6.1 MobileSurface sub-root auto-detect works without --mobile-root and emits zero HLT-044..HLT-051 findings; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/fixtures/mobile-native-arch-fail/": {
+      "command": "cargo test -p jankurai --test mobile_bad_behavior",
+      "purpose": "verify the §6.2 mobile-native-arch-fail fixture (RN >= 0.82 monorepo with app.json declaring newArchEnabled=false and jsEngine=jsc) emits exactly one HLT-048-MOBILE-NATIVE-ARCH finding under the has_rn surface gate per sec 6.1 line 800; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/fixtures/mobile-privacy-manifest-fail/": {
+      "command": "cargo test -p jankurai --test mobile_bad_behavior",
+      "purpose": "verify the §6.7 mobile-privacy-manifest-fail fixture (apps/mobile/ react-native + apps/mobile/ios/ without PrivacyInfo.xcprivacy) emits the HLT-046-MOBILE-PRIVACY-MANIFEST v1 finding (condition: file-missing) at hardness: soft, confidence: medium per the sec 3 v1 downgrade; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/fixtures/mobile-secrets-fail/": {
+      "command": "cargo test -p jankurai --test mobile_bad_behavior",
+      "purpose": "verify the §6.2 mobile-secrets-fail fixture (RN-bare layout with a secret-pattern literal in src/screens/) emits exactly one HLT-044-MOBILE-SECRETS finding and zero HLT-010-SECRET-SPRAWL findings per the sec 6.1 non-doubling contract; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/fixtures/mobile-permissions-fail/": {
+      "command": "cargo test -p jankurai --test conformance_runner",
+      "purpose": "verify the §6.2 mobile-permissions-fail fixture (monorepo apps/mobile/ with iOS Info.plist + Android AndroidManifest.xml + Expo app.json each declaring a permission without a matching [[permission]] stanza) emits three HLT-045-MOBILE-PERMISSIONS findings (canonical rule_id across all three surface halves — no split IDs) per the sec 6.3 missing-justification mode contract for bead jk-369.7 (4.3a); owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/fixtures/mobile-deeplink-trust-fail/": {
+      "command": "cargo test -p jankurai --test conformance_runner",
+      "purpose": "verify the §6.2 mobile-deeplink-trust-fail fixture (monorepo apps/mobile/ with a broken apple-app-site-association manifest that parses as JSON but omits applinks.details) emits one HLT-050-MOBILE-DEEPLINK-TRUST iOS-half finding (canonical rule_id, no split IDs) at the §3 v1 downgrade severity medium / hardness soft / confidence medium per the sec 6.7 promotion criterion for bead jk-369.15 (4.9a); owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/fixtures/mobile-bundle-size-ios-fail/": {
+      "command": "cargo test -p jankurai --test mobile_bad_behavior",
+      "purpose": "verify the §6.5 mobile-bundle-size-ios-fail fixture (apps/mobile/ layout with iOS-only baseline + current-measurement pair regressing per the §6.5 strict-inequality rule) emits exactly one HLT-049-MOBILE-BUNDLE-SIZE finding and skip-silents on the absent Android baseline per the §6.6 independent-invocation design; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/fixtures/mobile-bundle-size-android-fail/": {
+      "command": "cargo test -p jankurai --test mobile_bad_behavior",
+      "purpose": "verify the §6.5 mobile-bundle-size-android-fail fixture (apps/mobile/ layout with Android-only baseline + current-measurement pair regressing per the §6.5 strict-inequality rule) emits exactly one HLT-049-MOBILE-BUNDLE-SIZE finding and skip-silents on the absent iOS baseline per the §6.6 independent-invocation design; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/fixtures/mobile-a11y-fail/": {
+      "command": "cargo test -p jankurai --test mobile_bad_behavior",
+      "purpose": "verify the §3 mobile-a11y-fail fixture (monorepo apps/mobile/ React Native screen with a TouchableOpacity missing accessibilityLabel) emits the HLT-051-MOBILE-A11Y advisory at severity low / hardness soft / confidence medium per the heuristic contract for bead jk-369.16 (4.10); owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/fixtures/rust-only-no-mobile-findings/": {
+      "command": "cargo test -p jankurai --test conformance_smoke",
+      "purpose": "verify the §6.2 rust-only-no-mobile-findings negative-gating fixture (Rust + Postgres, no package.json, no ios/, no android/, no app.json) catches the regression where a mobile detector keys on Cargo.toml instead of consulting MobileSurface; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/fixtures/web-react-no-mobile-findings/": {
+      "command": "cargo test -p jankurai --test conformance_smoke",
+      "purpose": "verify the §6.2 web-react-no-mobile-findings negative-gating fixture (react but not react-native, weak tsconfig.json firing HLT-031) catches the 'any React looks like RN' regression in has_rn while keeping observed_rules non-empty; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/expected/mobile-hl3-pass-minimal.repo-score.json": {
+      "command": "cargo test -p jankurai --test conformance_smoke",
+      "purpose": "verify the §6.2 mobile-hl3-pass-minimal expected repo-score JSON stays in sync with the fixture's pass shape and zero-HLT-044..HLT-051 contract; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/expected/mobile-monorepo-hl3-pass-minimal.repo-score.json": {
+      "command": "cargo test -p jankurai --test conformance_smoke",
+      "purpose": "verify the §6.2 mobile-monorepo-hl3-pass-minimal expected repo-score JSON pins the apps/mobile sub-root auto-detect contract (no --mobile-root flag) and zero-HLT-044..HLT-051; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/expected/mobile-native-arch-fail.repo-score.json": {
+      "command": "cargo test -p jankurai --test conformance_runner",
+      "purpose": "verify the §6.2 mobile-native-arch-fail expected repo-score JSON locks the primary_rule_id=HLT-048-MOBILE-NATIVE-ARCH + block audit decision per the sec 3 hardness/confidence row; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/expected/mobile-privacy-manifest-fail.repo-score.json": {
+      "command": "cargo test -p jankurai --test conformance_runner",
+      "purpose": "verify the §6.7 mobile-privacy-manifest-fail expected repo-score JSON locks primary_rule_id=HLT-046-MOBILE-PRIVACY-MANIFEST + block audit decision for the v1 file-missing sub-condition; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/expected/mobile-secrets-fail.repo-score.json": {
+      "command": "cargo test -p jankurai --test conformance_runner",
+      "purpose": "verify the §6.2 mobile-secrets-fail expected repo-score JSON locks the primary_rule_id=HLT-044-MOBILE-SECRETS + block audit decision per the sec 6.1 non-doubling contract; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/expected/mobile-permissions-fail.repo-score.json": {
+      "command": "cargo test -p jankurai --test conformance_runner",
+      "purpose": "verify the §6.2 mobile-permissions-fail expected repo-score JSON locks the primary_rule_id=HLT-045-MOBILE-PERMISSIONS + block audit decision plus three expected findings (ios/android/cross mobile_platform halves all sharing the canonical rule_id) per the sec 6.3 missing-justification mode contract for bead jk-369.7 (4.3a); owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/fixtures/mobile-storage-fail/": {
+      "command": "cargo test -p jankurai --test mobile_bad_behavior",
+      "purpose": "verify the §7.1 mobile-storage-fail fixture (monorepo apps/mobile/ with an AsyncStorage credential-named storage key in src/screens/) emits HLT-047-MOBILE-STORAGE looks_like_credential findings per the §7.1 storage-key pattern enumeration; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/expected/mobile-storage-fail.repo-score.json": {
+      "command": "cargo test -p jankurai --test conformance_runner",
+      "purpose": "verify the §7.1 mobile-storage-fail expected repo-score JSON locks the primary_rule_id=HLT-047-MOBILE-STORAGE + block audit decision per the §7.1 storage-key pattern enumeration; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/expected/mobile-deeplink-trust-fail.repo-score.json": {
+      "command": "cargo test -p jankurai --test conformance_runner",
+      "purpose": "verify the §6.2 mobile-deeplink-trust-fail expected repo-score JSON locks the primary_rule_id=HLT-050-MOBILE-DEEPLINK-TRUST + block audit decision plus one expected finding (iOS half, mobile_platform=ios, reason=missing-applinks, severity=medium, hardness=soft, confidence=medium) per the sec 6.7 promotion criterion for bead jk-369.15 (4.9a); owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/expected/mobile-bundle-size-ios-fail.repo-score.json": {
+      "command": "cargo test -p jankurai --test conformance_runner",
+      "purpose": "verify the §6.5 mobile-bundle-size-ios-fail expected repo-score JSON locks the primary_rule_id=HLT-049-MOBILE-BUNDLE-SIZE plus a block audit_decision (driven by the fixture-shape governance rules that also fire on the minimal mini-repo) so the conformance run pins both that HLT-049 fires per the sec 6.5 strict-inequality regression contract and that the surrounding fail-fixture decision shape stays block/block; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/expected/mobile-bundle-size-android-fail.repo-score.json": {
+      "command": "cargo test -p jankurai --test conformance_runner",
+      "purpose": "verify the §6.5 mobile-bundle-size-android-fail expected repo-score JSON locks the primary_rule_id=HLT-049-MOBILE-BUNDLE-SIZE plus a block audit_decision (driven by the fixture-shape governance rules that also fire on the minimal mini-repo) so the conformance run pins both that HLT-049 fires per the sec 6.5 strict-inequality regression contract and that the surrounding fail-fixture decision shape stays block/block; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/expected/mobile-a11y-fail.repo-score.json": {
+      "command": "cargo test -p jankurai --test conformance_runner",
+      "purpose": "verify the §3 mobile-a11y-fail expected repo-score JSON locks the primary_rule_id=HLT-051-MOBILE-A11Y advisory finding (severity=low / hardness=soft / confidence=medium per the heuristic contract) plus the proof-receipt-gated block audit decision for bead jk-369.16 (4.10); owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/expected/rust-only-no-mobile-findings.repo-score.json": {
+      "command": "cargo test -p jankurai --test conformance_smoke",
+      "purpose": "verify the §6.2 rust-only-no-mobile-findings expected repo-score JSON locks the zero-HLT-044..HLT-051 contract for a Rust-only repo; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/expected/web-react-no-mobile-findings.repo-score.json": {
+      "command": "cargo test -p jankurai --test conformance_smoke",
+      "purpose": "verify the §6.2 web-react-no-mobile-findings expected repo-score JSON pins zero-HLT-044..HLT-051 plus a non-empty observed_rules assertion anchored on HLT-031-TYPESCRIPT-BAD-BEHAVIOR; owned by @neverhuman (Jankurai maintainer handle)"
     },
     "examples/perfect-web-api-db/": {
       "command": "cargo test -p jankurai",
@@ -181,9 +321,73 @@
       "command": "cargo test -p jankurai && npm --workspace @jankurai/ux-qa run build",
       "purpose": "verify schema-carrying Rust and TypeScript reports still compile"
     },
+    "schemas/bundle-size-baseline.schema.json": {
+      "command": "cargo test -p jankurai --test schema_contracts bundle_size_baseline",
+      "purpose": "verify the HLT-049 mobile bundle-size baseline schema (sec 6.5) parses, exposes the documented $id, and round-trips its required-field/platform-enum/total_bytes-minimum/additionalProperties contract; owned by @neverhuman (Jankurai maintainer handle)"
+    },
     "schemas/coverage-*.schema.json": {
       "command": "cargo test -p jankurai --test schema_contracts",
       "purpose": "verify coverage evidence schemas and fixtures"
+    },
+    "schemas/mobile-allowlist.schema.json": {
+      "command": "cargo test -p jankurai --test schema_contracts mobile_allowlist_schema_parses_and_fixture_validates",
+      "purpose": "verify mobile-allowlist schema (HLT-044/HLT-047 path-scoped suppression) including the R6-8 conditional path_glob constraint that forbids '**' on HLT-047 entries; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "schemas/mobile-permissions.schema.json": {
+      "command": "cargo test -p jankurai --test schema_contracts mobile_permissions_schema_parses_and_fixture_validates",
+      "purpose": "verify the mobile-permissions schema parses, $id matches, and well-formed mobile-permissions.toml validates; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "crates/jankurai/templates/profiles/expo-ts.json": {
+      "command": "cargo test -p jankurai --lib bundled_profile_contract",
+      "purpose": "verify the Expo (TypeScript) init profile manifest matches BUNDLED_PROFILE_IDS, resolves through resolve_profile, and declares mergePolicy for every non-keep-existing generated path; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "crates/jankurai/templates/profiles/rn-bare-ts.json": {
+      "command": "cargo test -p jankurai --lib bundled_profile_contract",
+      "purpose": "verify the React Native bare (TypeScript) init profile manifest matches BUNDLED_PROFILE_IDS, resolves through resolve_profile, and declares mergePolicy for every non-keep-existing generated path; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "crates/jankurai/src/audit/language_rules/mobile_common.rs": {
+      "command": "cargo test -p jankurai --lib audit::language_rules::mobile_common",
+      "purpose": "verify the MobileSurface struct + detect_mobile_surface + is_mobile_path + 3-step monorepo sub-root resolution (CLI override, project-config omitted v1, auto-detect) match the sec 6.1 surface-detection contract via the sec B table-driven test (>=8 rows: bare-Cargo, web-React, RN-bare, Expo-managed both-platforms, Expo-bare, Capacitor, monorepo-auto-detect, monorepo-two-candidates fallback advisory); owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "crates/jankurai/src/audit/language_rules/mobile_rn.rs": {
+      "command": "cargo test -p jankurai --lib audit::language_rules::mobile_rn",
+      "purpose": "verify the React Native (bare RN) detector module skeleton compiles and returns an empty catalog() / findings() in sub-commit 4a (per-rule HLT-044..051 detector bodies land in sub-commits 4b–4i); owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "crates/jankurai/src/audit/language_rules/mobile_expo.rs": {
+      "command": "cargo test -p jankurai --lib audit::language_rules::mobile_expo",
+      "purpose": "verify the Expo (managed and bare) detector module skeleton compiles and returns an empty catalog() / findings() in sub-commit 4a (per-rule HLT-044..051 detector bodies land in sub-commits 4b–4i); owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "crates/jankurai/src/audit/language_rules/mobile_ios.rs": {
+      "command": "cargo test -p jankurai --lib audit::language_rules::mobile_ios",
+      "purpose": "verify the iOS (native target) detector module skeleton compiles and returns an empty catalog() / findings() in sub-commit 4a (per-rule HLT-044..051 detector bodies land in sub-commits 4b–4i); owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "crates/jankurai/src/audit/language_rules/mobile_android.rs": {
+      "command": "cargo test -p jankurai --lib audit::language_rules::mobile_android",
+      "purpose": "verify the Android (native target) detector module skeleton compiles and returns an empty catalog() / findings() in sub-commit 4a (per-rule HLT-044..051 detector bodies land in sub-commits 4b–4i); owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "crates/jankurai/src/audit/storage_patterns.rs": {
+      "command": "cargo test -p jankurai --lib audit::storage_patterns",
+      "purpose": "verify the §7.1 storage-key pattern enum (looks_like_credential / looks_like_token / looks_like_session / looks_like_pii) plus the first-match-wins classify_storage_key dispatch order (credential -> token -> session -> pii) per mobile_app_support_plan.md §7.1; the dispatch order is load-bearing — e.g. `session_token` matches both token and session arms and classify_storage_key must return LooksLikeToken because token comes first; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "agent/baselines/main.bundle-size.ios.json": {
+      "command": "cargo test -p jankurai --test schema_contracts jankurai_baselines_currently_seeded_inert",
+      "purpose": "verify the seeded iOS bundle-size baseline ships with the v1 inert convention (not_applicable=true, total_bytes=0, top_modules=[]) per mobile_app_support_plan.md sec 6.5; deletable in one line the day a real mobile app is added to this repo; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "agent/baselines/main.bundle-size.android.json": {
+      "command": "cargo test -p jankurai --test schema_contracts jankurai_baselines_currently_seeded_inert",
+      "purpose": "verify the seeded Android bundle-size baseline ships with the v1 inert convention (not_applicable=true, total_bytes=0, top_modules=[]) per mobile_app_support_plan.md sec 6.5; deletable in one line the day a real mobile app is added to this repo; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "agent/baselines/README.md": {
+      "command": "cargo test -p jankurai --test mobile_bad_behavior hlt049_not_applicable_flag_is_load_bearing",
+      "purpose": "verify the agent/baselines/README.md documents the bundle-size baseline shape, not_applicable=true skip-silent semantics, --current-bundle-size CLI flag contract, and the seeding convention per mobile_app_support_plan.md sec 6.5 lines 1267-1268 + sec 6.6; the load-bearing 4-row delta test (hlt049_not_applicable_flag_is_load_bearing) pins the runtime contract this README documents; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "agent/mobile-permissions.toml": {
+      "command": "cargo test -p jankurai --test schema_contracts mobile_permissions_schema_parses_and_fixture_validates",
+      "purpose": "verify the v1 empty mobile-permissions.toml carries schema_version + empty permission array and structurally validates against schemas/mobile-permissions.schema.json (real-repo validation extension per mobile_app_support_plan.md sec 6.6); owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "agent/mobile-allowlist.toml": {
+      "command": "cargo test -p jankurai --test schema_contracts mobile_allowlist_schema_parses_and_fixture_validates",
+      "purpose": "verify the v1 empty mobile-allowlist.toml carries schema_version + empty entry array and structurally validates against schemas/mobile-allowlist.schema.json (real-repo validation extension per mobile_app_support_plan.md sec 6.6); owned by @neverhuman (Jankurai maintainer handle)"
     },
     "contracts/": {
       "command": "just score",
@@ -260,6 +464,10 @@
     "crates/jankurai/tests/language_bad_behavior.rs": {
       "command": "cargo test -p jankurai --test language_bad_behavior",
       "purpose": "verify the language bad-behavior fixtures, catalog docs, and fixed-executable false-positive suppression"
+    },
+    "crates/jankurai/tests/mobile_bad_behavior.rs": {
+      "command": "cargo test -p jankurai --test mobile_bad_behavior",
+      "purpose": "verify the HLT-044 mobile-secrets detector + the §6.6 §C non-doubling 3-part contract, evidence redaction, near-miss allowlist behavior, and mobile_platform field per mobile_app_support_plan.md sec 10 sub-commit 4b; owned by @neverhuman (Jankurai maintainer handle)"
     },
     "crates/jankurai/tests/web_security_and_repo_rot.rs": {
       "command": "cargo test -p jankurai --test web_security_and_repo_rot",

@@ -558,7 +558,7 @@ pub fn render_markdown(report: &Report) -> String {
             }
             let _ = writeln!(
                 out,
-                "   Check: `{}` `{}` confidence `{:.2}`",
+                "   Check: `{}` `{}` confidence `{}`",
                 finding.check_id, finding.hardness, finding.confidence
             );
             if finding.tlr.is_some() || finding.lane.is_some() || finding.owner.is_some() {

@@ -1,0 +1,12 @@
+{
+  "workspace": "mobile-bundle-size-ios-fail",
+  "owners": {
+    "AGENTS.md": "agent",
+    "Justfile": "workspace",
+    "README.md": "workspace",
+    "captured-bundle.ios.json": "workspace",
+    "apps/": "workspace",
+    "agent/": "agent",
+    "docs/": "standard"
+  }
+}

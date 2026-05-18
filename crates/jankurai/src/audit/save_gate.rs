@@ -357,7 +357,7 @@ mod tests {
             evidence: vec![],
             check_id: format!("{rule}:audit"),
             hardness: "hard".into(),
-            confidence: 1.0,
+            confidence: "high".into(),
             evidence_kind: "string-match".into(),
             rerun_command: String::new(),
             fingerprint: String::new(),

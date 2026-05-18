@@ -1,0 +1,13 @@
+{
+  "expo": {
+    "name": "fixture",
+    "slug": "fixture",
+    "ios": {
+      "bundleIdentifier": "com.example.mobilepermissionsfail"
+    },
+    "android": {
+      "package": "com.example.mobilepermissionsfail",
+      "permissions": ["android.permission.RECORD_AUDIO"]
+    }
+  }
+}

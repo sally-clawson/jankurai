@@ -8,7 +8,16 @@
     "authz-isolation-fail",
     "input-boundary-xss-fail",
     "overbroad-agency-fail",
-    "rendered-ux-gap-fail"
+    "rendered-ux-gap-fail",
+    "mobile-secrets-fail",
+    "mobile-permissions-fail",
+    "mobile-privacy-manifest-fail",
+    "mobile-storage-fail",
+    "mobile-native-arch-fail",
+    "mobile-bundle-size-ios-fail",
+    "mobile-bundle-size-android-fail",
+    "mobile-deeplink-trust-fail",
+    "mobile-a11y-fail"
   ],
   "expected_witness_decision": "block"
 }

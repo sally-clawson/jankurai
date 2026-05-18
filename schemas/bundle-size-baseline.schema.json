@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jankurai.dev/schemas/bundle-size-baseline.schema.json",
+  "title": "jankurai mobile bundle-size baseline",
+  "description": "Static-file baseline (and current-measurement) artifact for HLT-049 mobile bundle-size enforcement. Captured out-of-band (hand-authored, shell-scripted, or via the deferred `jankurai capture-bundle` subcommand) and consumed by the `jankurai audit` HLT-049 detector. Same shape is used both for the stored baseline at agent/baselines/main.bundle-size.<platform>.json and for the current-measurement file at agent/baselines/current.bundle-size.<platform>.json (or the path supplied via --current-bundle-size). See docs/decisions/mobile_app_support_plan.md sec 6.5.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "platform",
+    "captured_at",
+    "total_bytes",
+    "top_modules",
+    "not_applicable"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "description": "Schema version string for this artifact (e.g. \"1\")."
+    },
+    "platform": {
+      "type": "string",
+      "enum": ["ios", "android"],
+      "description": "Mobile platform this baseline applies to. Platform dispatch for --current-bundle-size flags reads this field; two current-measurement files with the same platform value are an error at argument-parse time."
+    },
+    "captured_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO-8601 timestamp at which this measurement was captured. Visible in HLT-049 finding evidence so reviewers can spot stale baselines; the detector does not define a staleness threshold."
+    },
+    "total_bytes": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Total bundle size in bytes. HLT-049 fires when current.total_bytes > baseline.total_bytes (unless either side is not_applicable: true)."
+    },
+    "top_modules": {
+      "type": "array",
+      "description": "Top-N contributors to total_bytes, used for evidence and diff display. N defaults to 25; callers may store fewer rows but should not store more than the documented top-N without coordinating with HLT-049 consumers.",
+      "items": {
+        "type": "object",
+        "required": ["name", "bytes"],
+        "properties": {
+          "name": { "type": "string" },
+          "bytes": { "type": "integer", "minimum": 0 }
+        },
+        "additionalProperties": false
+      }
+    },
+    "not_applicable": {
+      "type": "boolean",
+      "description": "When true, the HLT-049 detector skips comparison and emits no finding regardless of measured size. Used to seed the Jankurai repo (which has no mobile app) with routable but inert baselines per sec 6.5."
+    }
+  },
+  "additionalProperties": false
+}

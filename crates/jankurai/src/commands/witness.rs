@@ -134,6 +134,8 @@ pub fn build_witness(args: &WitnessArgs) -> Result<MergeWitness> {
             self_audit: false,
             proof_receipts: args.proof_receipts.clone(),
             changed_fast: false,
+            current_bundle_size: Default::default(),
+            cli_mobile_root: None,
         },
     )?;
     let receipts = load_proof_receipts(&args.repo, args.proof_receipts.as_deref())?;

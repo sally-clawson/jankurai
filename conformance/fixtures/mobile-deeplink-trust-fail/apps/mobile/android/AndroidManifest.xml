@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.example.mobiledeeplinktrustfail">
+    <application>
+        <activity android:name=".DeepLinkActivity"
+                  android:exported="true">
+            <!-- App-Link verification expects a matching assetlinks.json
+                 entry under .well-known/. The fixture's assetlinks.json
+                 omits the required `relation` array, so the verification
+                 contract is broken even though the manifest declares the
+                 intent-filter and `autoVerify`. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https"
+                      android:host="example.com"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

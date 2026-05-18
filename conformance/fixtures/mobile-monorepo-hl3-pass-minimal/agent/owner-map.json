@@ -1,0 +1,20 @@
+{
+  "workspace": "mobile-monorepo-hl3-pass-minimal",
+  "owners": {
+    "AGENTS.md": "agent",
+    "Justfile": "workspace",
+    "README.md": "workspace",
+    "agent/": "agent",
+    "docs/": "standard",
+    "package.json": "workspace",
+    "tsconfig.json": "workspace",
+    "apps/": "workspace",
+    "apps/mobile/": "workspace",
+    "apps/mobile/package.json": "workspace",
+    "apps/mobile/src/index.ts": "workspace",
+    "apps/mobile/ios/Info.plist": "workspace",
+    "apps/mobile/android/AndroidManifest.xml": "workspace",
+    "apps/web/": "workspace",
+    "apps/web/package.json": "workspace"
+  }
+}

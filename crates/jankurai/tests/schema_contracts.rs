@@ -1208,6 +1208,55 @@ fn cell_registry_and_manifest_schemas_parse() {
 }
 
 #[test]
+fn mobile_tool_adoption_entries_validate() {
+    // Per mobile_app_support_plan.md §6.6 E3 + §8: load agent/tool-adoption.toml,
+    // validate against the schema, assert each of the seven §8 mobile entries is
+    // present (by `id`) and that each entry's `mode` is a valid enum value
+    // (`auto | required | advisory | disabled`). Do NOT pin specific mode values
+    // — §13 anticipates advisory→required promotions in follow-up PRs.
+    let repo = repo_root();
+    let toml_text = fs::read_to_string(repo.join("agent/tool-adoption.toml")).unwrap();
+    let validated = jankurai::validation::validate_tool_adoption_toml_text(&repo, &toml_text)
+        .expect("agent/tool-adoption.toml must validate against tool-adoption.schema.json");
+
+    let tools = validated["tools"]
+        .as_array()
+        .expect("validated tool-adoption.toml must expose a `tools` array");
+
+    let valid_modes = ["auto", "required", "advisory", "disabled"];
+    let mobile_ids = [
+        "maestro",
+        "detox",
+        "eas-build",
+        "ios-privacy-manifest",
+        "android-manifest-audit",
+        "mobile-bundle-size",
+        "expo-doctor",
+    ];
+
+    for expected_id in mobile_ids {
+        let entry = tools
+            .iter()
+            .find(|t| t.get("id").and_then(|v| v.as_str()) == Some(expected_id))
+            .unwrap_or_else(|| {
+                panic!(
+                    "agent/tool-adoption.toml must contain a [[tools]] entry with id = \"{expected_id}\" (mobile_app_support_plan.md §8)"
+                )
+            });
+        let mode = entry
+            .get("mode")
+            .and_then(|v| v.as_str())
+            .unwrap_or_else(|| {
+                panic!("tool-adoption entry `{expected_id}` must have a string `mode` field")
+            });
+        assert!(
+            valid_modes.contains(&mode),
+            "tool-adoption entry `{expected_id}` has mode `{mode}` which is not in the schema enum {valid_modes:?} (schemas/tool-adoption.schema.json:20)"
+        );
+    }
+}
+
+#[test]
 fn vibe_coverage_schemas_parse_and_source_validates() {
     let repo = repo_root();
     let source_schema: serde_json::Value = serde_json::from_str(
@@ -1233,7 +1282,7 @@ fn vibe_coverage_schemas_parse_and_source_validates() {
     );
     assert_eq!(
         source_schema["properties"]["schema_version"]["const"],
-        "1.9.0"
+        "1.10.0"
     );
     let issue_required = source_schema["$defs"]["issue"]["required"]
         .as_array()
@@ -1705,4 +1754,598 @@ fn migration_slice_risk_schema_validates() {
         "recommendations": ["add shadow/equivalence gate before cutover"]
     });
     validation::validate_value(&repo, ArtifactSchema::MigrationSliceRisk, &value).unwrap();
+}
+
+// -----------------------------------------------------------------------------
+// Mobile / Epic 2 schema validation tests (jk-9vn.6)
+//
+// The schemas under test here (mobile-permissions, bundle-size-baseline,
+// mobile-allowlist) use JSON Schema 2020-12 keywords that the crate's internal
+// validator (`crate::validation`) does not yet recognise: `format`, `if`,
+// `then`, and `not`. Wiring them through `ArtifactSchema` would require
+// extending the production validator, which is outside the scope of this
+// integration-test bead.
+//
+// Instead, this module ships a focused, test-only mini-validator
+// (`mini_validate`) that implements just enough JSON Schema 2020-12 to exercise
+// the constructs these three schemas use. It is intentionally NOT a general
+// JSON Schema engine; do not reuse it for production validation.
+// -----------------------------------------------------------------------------
+
+mod mobile_schemas {
+    use serde_json::Value;
+
+    /// Validate `instance` against the given JSON Schema 2020-12 `schema`,
+    /// returning `Ok(())` on success or `Err(message)` on the first failure.
+    ///
+    /// Supports the keywords used by mobile-permissions, bundle-size-baseline,
+    /// and mobile-allowlist: type (object/array/string/integer/boolean),
+    /// required, properties, additionalProperties: false, enum, minimum,
+    /// format (date, date-time), allOf, if/then, not { pattern }.
+    pub fn mini_validate(schema: &Value, instance: &Value) -> Result<(), String> {
+        validate_node(schema, instance, "$")
+    }
+
+    fn validate_node(schema: &Value, instance: &Value, path: &str) -> Result<(), String> {
+        if let Some(constant) = schema.get("const") {
+            if instance != constant {
+                return Err(format!(
+                    "{path}: expected constant {constant}, found {instance}"
+                ));
+            }
+        }
+        if let Some(enum_values) = schema.get("enum").and_then(Value::as_array) {
+            if !enum_values.iter().any(|candidate| candidate == instance) {
+                return Err(format!(
+                    "{path}: value {instance} is not in enum {enum_values:?}"
+                ));
+            }
+        }
+        if let Some(ty) = schema.get("type").and_then(Value::as_str) {
+            match ty {
+                "object" => validate_object(schema, instance, path)?,
+                "array" => validate_array(schema, instance, path)?,
+                "string" => {
+                    let text = instance
+                        .as_str()
+                        .ok_or_else(|| format!("{path}: expected string, found {instance}"))?;
+                    if let Some(format) = schema.get("format").and_then(Value::as_str) {
+                        validate_format(text, format, path)?;
+                    }
+                    if let Some(not_schema) = schema.get("not") {
+                        if validate_node(not_schema, instance, path).is_ok() {
+                            return Err(format!("{path}: value {instance} matched `not` branch"));
+                        }
+                    }
+                }
+                "integer" => {
+                    if !is_integer(instance) {
+                        return Err(format!("{path}: expected integer, found {instance}"));
+                    }
+                    if let Some(min) = schema.get("minimum").and_then(Value::as_f64) {
+                        let v = instance.as_f64().unwrap_or(0.0);
+                        if v < min {
+                            return Err(format!("{path}: value {v} below minimum {min}"));
+                        }
+                    }
+                }
+                "boolean" if !instance.is_boolean() => {
+                    return Err(format!("{path}: expected boolean, found {instance}"));
+                }
+                _ => {}
+            }
+        } else if schema.get("properties").is_some() || schema.get("required").is_some() {
+            // Some sub-schemas in `if`/`then` omit `type` but still constrain
+            // object shape via `properties`/`required`.
+            validate_object(schema, instance, path)?;
+        }
+
+        if let Some(pattern) = schema.get("pattern").and_then(Value::as_str) {
+            let text = instance
+                .as_str()
+                .ok_or_else(|| format!("{path}: expected string for pattern check"))?;
+            let regex = regex::Regex::new(pattern)
+                .map_err(|e| format!("{path}: bad pattern `{pattern}`: {e}"))?;
+            if !regex.is_match(text) {
+                return Err(format!(
+                    "{path}: value `{text}` does not match pattern `{pattern}`"
+                ));
+            }
+        }
+
+        if let Some(not_schema) = schema.get("not") {
+            if validate_node(not_schema, instance, path).is_ok() {
+                return Err(format!("{path}: value matched `not` branch"));
+            }
+        }
+
+        if let Some(all_of) = schema.get("allOf").and_then(Value::as_array) {
+            for (idx, branch) in all_of.iter().enumerate() {
+                validate_node(branch, instance, &format!("{path}/allOf[{idx}]"))?;
+            }
+        }
+
+        if let Some(if_schema) = schema.get("if") {
+            if validate_node(if_schema, instance, &format!("{path}/if")).is_ok() {
+                if let Some(then_schema) = schema.get("then") {
+                    validate_node(then_schema, instance, &format!("{path}/then"))?;
+                }
+            } else if let Some(else_schema) = schema.get("else") {
+                validate_node(else_schema, instance, &format!("{path}/else"))?;
+            }
+        }
+
+        Ok(())
+    }
+
+    fn validate_object(schema: &Value, instance: &Value, path: &str) -> Result<(), String> {
+        let object = instance
+            .as_object()
+            .ok_or_else(|| format!("{path}: expected object, found {instance}"))?;
+
+        if let Some(required) = schema.get("required").and_then(Value::as_array) {
+            for key in required.iter().filter_map(Value::as_str) {
+                if !object.contains_key(key) {
+                    return Err(format!("{path}: missing required property `{key}`"));
+                }
+            }
+        }
+
+        let mut defined = Vec::new();
+        if let Some(properties) = schema.get("properties").and_then(Value::as_object) {
+            for (key, prop_schema) in properties {
+                defined.push(key.clone());
+                if let Some(value) = object.get(key) {
+                    validate_node(prop_schema, value, &format!("{path}/{key}"))?;
+                }
+            }
+        }
+
+        if let Some(Value::Bool(false)) = schema.get("additionalProperties") {
+            for key in object.keys() {
+                if !defined.iter().any(|d| d == key) {
+                    return Err(format!(
+                        "{path}: additional property `{key}` is not allowed"
+                    ));
+                }
+            }
+        }
+
+        Ok(())
+    }
+
+    fn validate_array(schema: &Value, instance: &Value, path: &str) -> Result<(), String> {
+        let items = instance
+            .as_array()
+            .ok_or_else(|| format!("{path}: expected array, found {instance}"))?;
+        if let Some(item_schema) = schema.get("items") {
+            for (idx, item) in items.iter().enumerate() {
+                validate_node(item_schema, item, &format!("{path}[{idx}]"))?;
+            }
+        }
+        Ok(())
+    }
+
+    fn validate_format(text: &str, format: &str, path: &str) -> Result<(), String> {
+        match format {
+            "date" => chrono::NaiveDate::parse_from_str(text, "%Y-%m-%d")
+                .map(|_| ())
+                .map_err(|e| format!("{path}: `{text}` is not a valid date: {e}")),
+            "date-time" => chrono::DateTime::parse_from_rfc3339(text)
+                .map(|_| ())
+                .map_err(|e| format!("{path}: `{text}` is not a valid date-time: {e}")),
+            _ => Ok(()),
+        }
+    }
+
+    fn is_integer(value: &Value) -> bool {
+        value.as_i64().is_some()
+    }
+}
+
+#[test]
+fn mobile_permissions_schema_parses_and_fixture_validates() {
+    use mobile_schemas::mini_validate;
+
+    let repo = repo_root();
+    let schema: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(repo.join("schemas/mobile-permissions.schema.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        schema["$id"],
+        "https://jankurai.dev/schemas/mobile-permissions.schema.json"
+    );
+    assert_eq!(schema["additionalProperties"], serde_json::json!(false));
+    assert_eq!(
+        schema["properties"]["permission"]["items"]["additionalProperties"],
+        serde_json::json!(false)
+    );
+    assert_eq!(
+        schema["properties"]["permission"]["items"]["properties"]["platform"]["enum"],
+        serde_json::json!(["ios", "android", "expo"])
+    );
+    assert_eq!(
+        schema["properties"]["permission"]["items"]["properties"]["expires"]["format"],
+        "date"
+    );
+
+    // Synthetic well-formed fixture validates.
+    let ok = serde_json::json!({
+        "schema_version": "1.0.0",
+        "permission": [{
+            "platform": "ios",
+            "key": "NSCameraUsageDescription",
+            "owner": "@neverhuman",
+            "reason": "QR code scanning for onboarding",
+            "proof_path": "docs/proof/ios-camera.md",
+            "expires": "2026-12-31"
+        }]
+    });
+    mini_validate(&schema, &ok).expect("well-formed mobile-permissions fixture must validate");
+
+    // Negative: each of the 6 required per-entry fields missing.
+    for field in [
+        "platform",
+        "key",
+        "owner",
+        "reason",
+        "proof_path",
+        "expires",
+    ] {
+        let mut bad = ok.clone();
+        bad["permission"][0].as_object_mut().unwrap().remove(field);
+        let err = mini_validate(&schema, &bad).expect_err(&format!(
+            "removing required field `{field}` must fail validation"
+        ));
+        assert!(
+            err.contains(field) || err.contains("required"),
+            "error for missing `{field}` should mention it: {err}"
+        );
+    }
+
+    // Negative: additionalProperties rejection on per-entry.
+    let mut extra_entry = ok.clone();
+    extra_entry["permission"][0]
+        .as_object_mut()
+        .unwrap()
+        .insert("undocumented".into(), serde_json::json!("nope"));
+    mini_validate(&schema, &extra_entry)
+        .expect_err("unexpected per-entry property must be rejected");
+
+    // Negative: additionalProperties rejection on root.
+    let mut extra_root = ok.clone();
+    extra_root
+        .as_object_mut()
+        .unwrap()
+        .insert("undocumented".into(), serde_json::json!("nope"));
+    mini_validate(&schema, &extra_root).expect_err("unexpected root property must be rejected");
+
+    // Negative: platform enum rejection (e.g. "windows").
+    let mut bad_platform = ok.clone();
+    bad_platform["permission"][0]["platform"] = serde_json::json!("windows");
+    mini_validate(&schema, &bad_platform).expect_err("platform `windows` must be rejected");
+
+    // Negative: expires format violation.
+    let mut bad_expires = ok.clone();
+    bad_expires["permission"][0]["expires"] = serde_json::json!("not-a-date");
+    mini_validate(&schema, &bad_expires).expect_err("non-date expires must be rejected");
+}
+
+#[test]
+fn bundle_size_baseline_schema_parses_and_fixture_validates() {
+    use mobile_schemas::mini_validate;
+
+    let repo = repo_root();
+    let schema: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(repo.join("schemas/bundle-size-baseline.schema.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        schema["$id"],
+        "https://jankurai.dev/schemas/bundle-size-baseline.schema.json"
+    );
+    assert_eq!(schema["additionalProperties"], serde_json::json!(false));
+    assert_eq!(
+        schema["properties"]["platform"]["enum"],
+        serde_json::json!(["ios", "android"])
+    );
+    assert_eq!(
+        schema["properties"]["total_bytes"]["minimum"],
+        serde_json::json!(0)
+    );
+    assert_eq!(schema["properties"]["captured_at"]["format"], "date-time");
+
+    let ok = serde_json::json!({
+        "schema_version": "1",
+        "platform": "ios",
+        "captured_at": "2026-05-10T12:00:00Z",
+        "total_bytes": 1048576,
+        "top_modules": [
+            { "name": "react-native", "bytes": 524288 }
+        ],
+        "not_applicable": false
+    });
+    mini_validate(&schema, &ok).expect("well-formed bundle-size-baseline fixture must validate");
+
+    // Negative: each of the 6 required root fields missing.
+    for field in [
+        "schema_version",
+        "platform",
+        "captured_at",
+        "total_bytes",
+        "top_modules",
+        "not_applicable",
+    ] {
+        let mut bad = ok.clone();
+        bad.as_object_mut().unwrap().remove(field);
+        let err = mini_validate(&schema, &bad).expect_err(&format!(
+            "removing required field `{field}` must fail validation"
+        ));
+        assert!(
+            err.contains(field) || err.contains("required"),
+            "error for missing `{field}` should mention it: {err}"
+        );
+    }
+
+    // Negative: platform enum rejection.
+    let mut bad_platform = ok.clone();
+    bad_platform["platform"] = serde_json::json!("windows");
+    mini_validate(&schema, &bad_platform).expect_err("platform `windows` must be rejected");
+
+    // Negative: total_bytes minimum (negative value) rejection.
+    let mut bad_total = ok.clone();
+    bad_total["total_bytes"] = serde_json::json!(-1);
+    mini_validate(&schema, &bad_total).expect_err("negative total_bytes must be rejected");
+
+    // Negative: captured_at format violation.
+    let mut bad_captured = ok.clone();
+    bad_captured["captured_at"] = serde_json::json!("yesterday");
+    mini_validate(&schema, &bad_captured).expect_err("non-date-time captured_at must be rejected");
+
+    // Negative: additionalProperties rejection on root.
+    let mut extra_root = ok.clone();
+    extra_root
+        .as_object_mut()
+        .unwrap()
+        .insert("undocumented".into(), serde_json::json!("nope"));
+    mini_validate(&schema, &extra_root).expect_err("unexpected root property must be rejected");
+}
+
+#[test]
+fn mobile_allowlist_schema_parses_and_fixture_validates() {
+    use mobile_schemas::mini_validate;
+
+    let repo = repo_root();
+    let schema: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(repo.join("schemas/mobile-allowlist.schema.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        schema["$id"],
+        "https://jankurai.dev/schemas/mobile-allowlist.schema.json"
+    );
+    assert_eq!(schema["additionalProperties"], serde_json::json!(false));
+    assert_eq!(
+        schema["properties"]["entry"]["items"]["additionalProperties"],
+        serde_json::json!(false)
+    );
+    assert_eq!(
+        schema["properties"]["entry"]["items"]["properties"]["rule_id"]["enum"],
+        serde_json::json!(["HLT-044-MOBILE-SECRETS", "HLT-047-MOBILE-STORAGE"])
+    );
+    assert_eq!(
+        schema["properties"]["entry"]["items"]["properties"]["expires"]["format"],
+        "date"
+    );
+    // Conditional path_glob (R6-8): HLT-047 path_glob must not contain `**`.
+    let conditional = &schema["properties"]["entry"]["items"]["allOf"][0];
+    assert_eq!(
+        conditional["if"]["properties"]["rule_id"]["const"],
+        "HLT-047-MOBILE-STORAGE"
+    );
+    assert_eq!(
+        conditional["then"]["properties"]["path_glob"]["not"]["pattern"],
+        "\\*\\*"
+    );
+
+    // Synthetic well-formed fixture validates (synthetic-only per bead -
+    // real-repo validation lands in 4.2c).
+    let ok = serde_json::json!({
+        "schema_version": "1.0.0",
+        "entry": [{
+            "rule_id": "HLT-044-MOBILE-SECRETS",
+            "path_glob": "app/secrets/**/*.ts",
+            "owner": "@neverhuman",
+            "reason": "legacy fixture exception",
+            "proof_path": "docs/proof/mobile-secrets.md",
+            "expires": "2026-12-31"
+        }, {
+            "rule_id": "HLT-047-MOBILE-STORAGE",
+            "path_glob": "app/storage/cache.ts",
+            "owner": "@neverhuman",
+            "reason": "exact-path storage exception",
+            "proof_path": "docs/proof/mobile-storage.md",
+            "expires": "2026-12-31"
+        }]
+    });
+    mini_validate(&schema, &ok).expect("well-formed mobile-allowlist fixture must validate");
+
+    // Negative: each of the 6 required per-entry fields missing.
+    for field in [
+        "rule_id",
+        "path_glob",
+        "owner",
+        "reason",
+        "proof_path",
+        "expires",
+    ] {
+        let mut bad = ok.clone();
+        bad["entry"][0].as_object_mut().unwrap().remove(field);
+        let err = mini_validate(&schema, &bad).expect_err(&format!(
+            "removing required field `{field}` must fail validation"
+        ));
+        assert!(
+            err.contains(field) || err.contains("required"),
+            "error for missing `{field}` should mention it: {err}"
+        );
+    }
+
+    // Negative: rule_id enum rejection (unknown rule).
+    let mut bad_rule = ok.clone();
+    bad_rule["entry"][0]["rule_id"] = serde_json::json!("HLT-999-UNKNOWN");
+    mini_validate(&schema, &bad_rule).expect_err("unknown rule_id must be rejected");
+
+    // Negative: HLT-047 + path_glob containing `**` (R6-8 conditional).
+    let bad_047_glob = serde_json::json!({
+        "schema_version": "1.0.0",
+        "entry": [{
+            "rule_id": "HLT-047-MOBILE-STORAGE",
+            "path_glob": "app/storage/**/*.ts",
+            "owner": "@neverhuman",
+            "reason": "should be rejected by R6-8",
+            "proof_path": "docs/proof/mobile-storage.md",
+            "expires": "2026-12-31"
+        }]
+    });
+    mini_validate(&schema, &bad_047_glob)
+        .expect_err("HLT-047 path_glob containing `**` must be rejected (R6-8)");
+
+    // Positive: HLT-044 + path_glob containing `**` is allowed (conditional
+    // only applies to HLT-047).
+    let ok_044_glob = serde_json::json!({
+        "schema_version": "1.0.0",
+        "entry": [{
+            "rule_id": "HLT-044-MOBILE-SECRETS",
+            "path_glob": "app/secrets/**/*.ts",
+            "owner": "@neverhuman",
+            "reason": "** allowed for HLT-044",
+            "proof_path": "docs/proof/mobile-secrets.md",
+            "expires": "2026-12-31"
+        }]
+    });
+    mini_validate(&schema, &ok_044_glob)
+        .expect("HLT-044 path_glob containing `**` must be allowed");
+
+    // Negative: additionalProperties rejection on per-entry.
+    let mut extra_entry = ok.clone();
+    extra_entry["entry"][0]
+        .as_object_mut()
+        .unwrap()
+        .insert("undocumented".into(), serde_json::json!("nope"));
+    mini_validate(&schema, &extra_entry)
+        .expect_err("unexpected per-entry property must be rejected");
+
+    // Negative: expires format violation.
+    let mut bad_expires = ok.clone();
+    bad_expires["entry"][0]["expires"] = serde_json::json!("not-a-date");
+    mini_validate(&schema, &bad_expires).expect_err("non-date expires must be rejected");
+
+    // ---- Real-repo validation (sec 6.6 §E1-allowlist-realrepo carve-out
+    // landed in 4.2c per the §E1 commit-ordering note). On-Jankurai
+    // `agent/mobile-allowlist.toml` is the empty stub (`schema_version =
+    // "1.0.0"` plus `entry = []`); structural validation must pass and
+    // exercise zero stanza-level validation. The empty-entries case is
+    // explicitly part of the contract per §E1 ("Empty `permission`/`entry`
+    // array (the v1 Jankurai-repo case) passes structural validation").
+    let allowlist_text = fs::read_to_string(repo.join("agent/mobile-allowlist.toml"))
+        .expect("agent/mobile-allowlist.toml must exist (empty stub per sec 6.8)");
+    let allowlist_toml: toml::Value =
+        toml::from_str(&allowlist_text).expect("agent/mobile-allowlist.toml must parse as TOML");
+    let allowlist_json: serde_json::Value = serde_json::to_value(&allowlist_toml)
+        .expect("toml::Value → serde_json::Value must succeed for mobile-allowlist");
+    mini_validate(&schema, &allowlist_json)
+        .expect("real-repo agent/mobile-allowlist.toml must validate against the schema");
+    // Pin the empty-stub contract: schema_version present, `entry` is
+    // a well-formed empty array. The day a real `[[entry]]` row lands
+    // on Jankurai these assertions will need updating — at that point
+    // the stanza-level negative cases above already cover validation
+    // strength, so the empty-stub pin can be relaxed.
+    assert_eq!(
+        allowlist_json["schema_version"],
+        serde_json::json!("1.0.0"),
+        "on-Jankurai mobile-allowlist.toml must declare schema_version 1.0.0"
+    );
+    assert_eq!(
+        allowlist_json["entry"], serde_json::json!([]),
+        "on-Jankurai mobile-allowlist.toml stays an empty stub per sec 6.8 (entries exercise via tempdir fixtures, not on-repo)"
+    );
+}
+
+#[test]
+fn finding_schema_documents_mobile_platform_enum() {
+    let repo = repo_root();
+    let text = fs::read_to_string(repo.join("schemas/finding.schema.json")).unwrap();
+    let schema: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(
+        schema["$id"],
+        "https://jankurai.dev/schemas/finding.schema.json"
+    );
+
+    // Documentation-only assertion: schema declares mobile_platform with the
+    // expected enum. Behavioral test for the finding schema lives in Epic 4.
+    assert_eq!(
+        schema["properties"]["mobile_platform"]["enum"],
+        serde_json::json!(["ios", "android", "cross"])
+    );
+
+    // Belt-and-braces text assertion: ensure the enum appears in raw schema
+    // text so a future schema rewrite that strips the property is caught even
+    // if the JSON shape mutates.
+    assert!(
+        text.contains("\"mobile_platform\""),
+        "finding schema text must mention `mobile_platform`"
+    );
+    assert!(
+        text.contains("\"ios\"") && text.contains("\"android\"") && text.contains("\"cross\""),
+        "finding schema text must list mobile_platform enum members"
+    );
+}
+
+#[test]
+fn jankurai_baselines_currently_seeded_inert() {
+    // Per docs/decisions/mobile_app_support_plan.md sec 6.5 + sec 6.6 §E2:
+    // on the Jankurai repo itself (no mobile app present), both bundle-size
+    // baselines ship as **inert seeds** so the HLT-049 detector is routable
+    // but emits zero findings against this repo. This test exists to catch
+    // accidental edits to those seed values; the day a real mobile app lands
+    // in this repo, this test becomes deletable in one line.
+    //
+    // The behavior contract for not_applicable handling is carried by
+    // hlt049_not_applicable_flag_is_load_bearing (§C) + the §6.2 negative-
+    // gating fixtures; this is purely a seed-convention guard.
+    let repo = repo_root();
+    for platform in ["ios", "android"] {
+        let path = repo
+            .join("agent/baselines")
+            .join(format!("main.bundle-size.{platform}.json"));
+        let text = fs::read_to_string(&path)
+            .unwrap_or_else(|err| panic!("read {}: {err}", path.display()));
+        let baseline: serde_json::Value = serde_json::from_str(&text)
+            .unwrap_or_else(|err| panic!("parse {}: {err}", path.display()));
+        assert_eq!(
+            baseline["platform"],
+            platform,
+            "{} platform field must match filename platform",
+            path.display()
+        );
+        assert_eq!(
+            baseline["not_applicable"],
+            serde_json::Value::Bool(true),
+            "{} must seed not_applicable=true while Jankurai has no mobile app",
+            path.display()
+        );
+        assert_eq!(
+            baseline["total_bytes"],
+            serde_json::json!(0),
+            "{} must seed total_bytes=0",
+            path.display()
+        );
+        assert_eq!(
+            baseline["top_modules"],
+            serde_json::json!([]),
+            "{} must seed top_modules=[]",
+            path.display()
+        );
+    }
 }
