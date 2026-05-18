@@ -986,6 +986,34 @@ pub const RULES: &[RuleSpec] = &[
         cap_key: None,
         confidence_policy: ConfidencePolicy::High,
     },
+    // HLT-046 lands per mobile_app_support_plan.md sec 10 sub-commit 4d
+    // (jk-369.8). iOS PrivacyInfo.xcprivacy presence + plist parse +
+    // NSPrivacyAccessedAPITypes non-empty. v1 ships at hardness=soft,
+    // confidence=medium (severity=medium drives the soft hardness) per the
+    // §3 v1 downgrade; API-call coverage is the v2 promotion criterion in
+    // §6.7.
+    RuleSpec {
+        id: "HLT-046-MOBILE-PRIVACY-MANIFEST",
+        name: "iOS PrivacyInfo.xcprivacy missing, unparseable, or empty",
+        category: "mobile-platform",
+        tlr: "Platform store compliance",
+        lane: "mobile-fast",
+        docs_url: "docs/BAD_IOS.md",
+        owner_hint: "@neverhuman",
+        evidence_kind: "manifest-scan",
+        // v1 downgrade: severity floor `medium` per §3 v1 table; the
+        // promotion to `high`/`critical` is gated on §6.7 API-coverage.
+        severity: "medium",
+        repairable: true,
+        repair_eligibility: RepairEligibility::HumanRequired,
+        repair_risk: RepairRisk::Medium,
+        repair_reason:
+            "privacy manifest entries must reflect the app's actual required-reason API usage; humans must enumerate the categories before audit can re-pass",
+        status: RuleStatus::Stable,
+        standard_section: "Mobile Privacy Manifest",
+        cap_key: None,
+        confidence_policy: ConfidencePolicy::Medium,
+    },
     // HLT-048 lands per mobile_app_support_plan.md sec 10 sub-commit 4f. Fires
     // when React Native >= 0.82 is declared in `package.json` AND either
     // `newArchEnabled` is false (or unset) in `app.json`, or Hermes is not

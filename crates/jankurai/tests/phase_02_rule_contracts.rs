@@ -75,7 +75,10 @@ fn every_rule_lane_is_valid() {
                 "observability",
                 "audit",
                 "copy-code",
-                "release"
+                "release",
+                "mobile-fast",
+                "mobile-bundle",
+                "mobile-e2e"
             ]
             .contains(&rule.lane),
             "Rule {} has invalid lane: {}",
@@ -209,7 +212,7 @@ fn confidence_policy_is_consistent_with_severity() {
 
 #[test]
 fn rule_count_matches_expected() {
-    assert_eq!(rules::all().len(), 46, "Expected exactly 46 stable rules");
+    assert_eq!(rules::all().len(), 47, "Expected exactly 47 stable rules");
 }
 
 #[test]

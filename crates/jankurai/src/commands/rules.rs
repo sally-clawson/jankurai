@@ -149,7 +149,9 @@ pub fn build_verify_report(repo: &Path) -> Result<RuleVerifyReport> {
         "HLT-044-MOBILE-SECRETS",
         "HLT-045-MOBILE-PERMISSIONS",
         "HLT-045-MOBILE-PERMISSIONS-DRIFT",
-        "HLT-046-MOBILE-PRIVACY-MANIFEST",
+        // HLT-046-MOBILE-PRIVACY-MANIFEST lands as a live RuleSpec in
+        // sub-commit 4d (jk-369.8); the -GAP variant stays pseudo until
+        // its dedicated detector lands.
         "HLT-046-MOBILE-PRIVACY-MANIFEST-GAP",
         "HLT-047-MOBILE-STORAGE",
         "HLT-048-MOBILE-CERT-PINNING-GAP",

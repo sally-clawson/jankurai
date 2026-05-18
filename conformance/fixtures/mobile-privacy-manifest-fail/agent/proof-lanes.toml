@@ -1,0 +1,5 @@
+[[lane]]
+name = "mobile-fast"
+command = "cargo test -p jankurai mobile_bad_behavior"
+purpose = "fixture mobile-fast lane"
+rules_covered = ["HLT-046-MOBILE-PRIVACY-MANIFEST"]

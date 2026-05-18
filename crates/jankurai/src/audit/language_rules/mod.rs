@@ -49,6 +49,9 @@ pub fn findings(ctx: &AuditContext) -> Vec<LanguageFinding> {
     // (mobile_app_support_plan.md sec 6.3 + sec 10 sub-commit 4c). All three
     // halves return the canonical `HLT-045-MOBILE-PERMISSIONS` rule_id and
     // gate independently on `MobileSurface::has_{ios,android,expo*}_target`.
+    //
+    // mobile_ios::findings() now hosts BOTH HLT-045-IOS (permissions) and
+    // HLT-046-MOBILE-PRIVACY-MANIFEST per jk-369.8 — single registration.
     out.extend(mobile_ios::findings(ctx));
     out.extend(mobile_android::findings(ctx));
     out.extend(mobile_expo::findings(ctx));

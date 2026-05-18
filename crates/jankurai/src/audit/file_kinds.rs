@@ -108,6 +108,7 @@ const TEXT_EXTS: &[&str] = &[
     ".sh",
     ".sql",
     ".swift",
+    ".xcprivacy",
     ".scala",
     ".tex",
     ".toml",

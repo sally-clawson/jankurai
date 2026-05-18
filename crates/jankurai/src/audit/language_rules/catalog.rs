@@ -108,7 +108,9 @@ pub fn all() -> &'static [LanguageRule] {
         rules.extend_from_slice(crate::audit::language_rules::mobile_common::catalog());
         // HLT-045 per bead jk-369.7 ships across three module halves; each
         // catalog entry references the canonical `HLT-045-MOBILE-PERMISSIONS`
-        // hlt_rule_id (NOT split IDs).
+        // hlt_rule_id (NOT split IDs). mobile_ios::catalog() additionally
+        // carries the HLT-046-MOBILE-PRIVACY-MANIFEST entry per jk-369.8 —
+        // single registration covers both rules from the iOS half.
         rules.extend_from_slice(crate::audit::language_rules::mobile_ios::catalog());
         rules.extend_from_slice(crate::audit::language_rules::mobile_android::catalog());
         rules.extend_from_slice(crate::audit::language_rules::mobile_expo::catalog());
