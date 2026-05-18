@@ -95,3 +95,38 @@ mode = "advisory"
 [[tools]]
 id = "release-bad-behavior"
 mode = "advisory"
+
+[[tools]]
+id = "maestro"
+mode = "advisory"
+notes = "RN/Expo E2E proof lane"
+
+[[tools]]
+id = "detox"
+mode = "advisory"
+notes = "bare-RN E2E alternative"
+
+[[tools]]
+id = "eas-build"
+mode = "auto"
+notes = "build witness; surfaces EAS build IDs"
+
+[[tools]]
+id = "ios-privacy-manifest"
+mode = "auto"
+notes = "`PrivacyInfo.xcprivacy` check"
+
+[[tools]]
+id = "android-manifest-audit"
+mode = "auto"
+notes = "`AndroidManifest.xml` checks"
+
+[[tools]]
+id = "mobile-bundle-size"
+mode = "auto"
+notes = "bundle-size ratchet"
+
+[[tools]]
+id = "expo-doctor"
+mode = "advisory"
+notes = "bridges Expo's own diagnostics"
