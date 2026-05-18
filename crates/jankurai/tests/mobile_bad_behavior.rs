@@ -161,17 +161,22 @@ fn registered_mobile_ids_is_sorted() {
 
 #[test]
 fn mobile_catalog_entries_reference_stable_hlt_rules() {
-    // Per sec 6.6 §C `mobile_catalog_entries_reference_stable_hlt_rules`:
-    // the union of `hlt_rule_id` across every mobile_* catalog must equal
-    // `REGISTERED_MOBILE_IDS` exactly. HLT-044 + HLT-047 ride
-    // `mobile_common::catalog()` / `mobile_common::storage_catalog()`
-    // respectively (both share `MobileSurface` gates but distinct
-    // catalogs per §7.1); HLT-045 ships across three module halves
-    // (`mobile_ios` / `mobile_android` / `mobile_expo`) all sharing the
-    // canonical `HLT-045-MOBILE-PERMISSIONS` hlt_rule_id, and
-    // `mobile_ios::catalog()` additionally carries HLT-046 per jk-369.8.
-    // HLT-048 lives in `mobile_rn::catalog()` per jk-369.11.
+    // Per sec 6.6 §C `mobile_catalog_entries_reference_stable_hlt_rules`
+    // (bead jk-369.17 / 4.11a end-of-branch shape): the union of
+    // `hlt_rule_id` across every mobile_* catalog must equal
+    // `REGISTERED_MOBILE_IDS` exactly. HLT-044 + HLT-049 ride
+    // `mobile_common::catalog()`; HLT-047 rides
+    // `mobile_common::storage_catalog()` (both share `MobileSurface`
+    // gates but distinct catalogs per §7.1). HLT-045 ships across three
+    // module halves (`mobile_ios` / `mobile_android` / `mobile_expo`)
+    // all sharing the canonical `HLT-045-MOBILE-PERMISSIONS` rule_id.
+    // `mobile_ios::catalog()` additionally carries HLT-046 (jk-369.8)
+    // and the iOS half of HLT-050 (jk-369.15). `mobile_android::catalog()`
+    // carries the Android half of HLT-050 (bead jk-i7k). HLT-048 and
+    // HLT-051 live in `mobile_rn::catalog()` (jk-369.11 / jk-369.16).
     use std::collections::BTreeSet;
+
+    // ----- Step 1: catalog union equals REGISTERED_MOBILE_IDS exactly.
     let mut union: BTreeSet<&'static str> = BTreeSet::new();
     for rule in mobile_common::catalog() {
         union.insert(rule.hlt_rule_id);
@@ -192,7 +197,124 @@ fn mobile_catalog_entries_reference_stable_hlt_rules() {
         union.insert(rule.hlt_rule_id);
     }
     let expected: BTreeSet<&'static str> = REGISTERED_MOBILE_IDS.iter().copied().collect();
-    assert_eq!(union, expected, "catalog mobile ID union vs REGISTERED_MOBILE_IDS");
+    assert_eq!(
+        union, expected,
+        "catalog mobile ID union vs REGISTERED_MOBILE_IDS",
+    );
+
+    // ----- Step 2: per-module ownership pins (sec 6.6 §C catalog test
+    // extension per jk-369.17). Pins catch a refactor that moves a rule
+    // out of its documented home — the union check alone would silently
+    // absorb the move.
+
+    // Helper: collect the catalog's hlt_rule_id set into a BTreeSet so
+    // the contains() check below reads cleanly.
+    fn catalog_ids(rules: &[jankurai::audit::language_rules::LanguageRule]) -> BTreeSet<&'static str> {
+        rules.iter().map(|rule| rule.hlt_rule_id).collect()
+    }
+    let common_ids = catalog_ids(mobile_common::catalog());
+    let storage_ids = catalog_ids(mobile_common::storage_catalog());
+    let ios_ids = catalog_ids(mobile_ios::catalog());
+    let android_ids = catalog_ids(mobile_android::catalog());
+    let expo_ids = catalog_ids(mobile_expo::catalog());
+    let rn_ids = catalog_ids(mobile_rn::catalog());
+
+    // HLT-044 (secrets), HLT-049 (bundle-size) live in mobile_common::catalog().
+    assert!(
+        common_ids.contains("HLT-044-MOBILE-SECRETS"),
+        "mobile_common::catalog() must carry HLT-044-MOBILE-SECRETS, got {common_ids:?}",
+    );
+    assert!(
+        common_ids.contains("HLT-049-MOBILE-BUNDLE-SIZE"),
+        "mobile_common::catalog() must carry HLT-049-MOBILE-BUNDLE-SIZE, got {common_ids:?}",
+    );
+    // HLT-047 (storage) lives in mobile_common::storage_catalog() per §7.1.
+    assert!(
+        storage_ids.contains("HLT-047-MOBILE-STORAGE"),
+        "mobile_common::storage_catalog() must carry HLT-047-MOBILE-STORAGE, got {storage_ids:?}",
+    );
+    // HLT-046 (PrivacyInfo) lives in mobile_ios::catalog() only.
+    assert!(
+        ios_ids.contains("HLT-046-MOBILE-PRIVACY-MANIFEST"),
+        "mobile_ios::catalog() must carry HLT-046-MOBILE-PRIVACY-MANIFEST, got {ios_ids:?}",
+    );
+    assert!(
+        !android_ids.contains("HLT-046-MOBILE-PRIVACY-MANIFEST"),
+        "HLT-046 must NOT leak into mobile_android::catalog(), got {android_ids:?}",
+    );
+    assert!(
+        !expo_ids.contains("HLT-046-MOBILE-PRIVACY-MANIFEST"),
+        "HLT-046 must NOT leak into mobile_expo::catalog(), got {expo_ids:?}",
+    );
+    assert!(
+        !rn_ids.contains("HLT-046-MOBILE-PRIVACY-MANIFEST"),
+        "HLT-046 must NOT leak into mobile_rn::catalog(), got {rn_ids:?}",
+    );
+    // HLT-048 (native-arch), HLT-051 (a11y) both live in mobile_rn::catalog().
+    assert!(
+        rn_ids.contains("HLT-048-MOBILE-NATIVE-ARCH"),
+        "mobile_rn::catalog() must carry HLT-048-MOBILE-NATIVE-ARCH, got {rn_ids:?}",
+    );
+    assert!(
+        rn_ids.contains("HLT-051-MOBILE-A11Y"),
+        "mobile_rn::catalog() must carry HLT-051-MOBILE-A11Y, got {rn_ids:?}",
+    );
+
+    // HLT-045 (permissions) is split across three module halves
+    // (mobile_ios + mobile_android + mobile_expo); each half's catalog
+    // entry returns the **canonical** rule_id literal — no per-half
+    // split IDs.
+    for (module, ids) in [
+        ("mobile_ios", &ios_ids),
+        ("mobile_android", &android_ids),
+        ("mobile_expo", &expo_ids),
+    ] {
+        assert!(
+            ids.contains("HLT-045-MOBILE-PERMISSIONS"),
+            "{module}::catalog() must carry the canonical HLT-045-MOBILE-PERMISSIONS, got {ids:?}",
+        );
+    }
+    // HLT-050 (deeplink-trust) is split across two module halves
+    // (mobile_ios + mobile_android); both return the canonical rule_id.
+    for (module, ids) in [
+        ("mobile_ios", &ios_ids),
+        ("mobile_android", &android_ids),
+    ] {
+        assert!(
+            ids.contains("HLT-050-MOBILE-DEEPLINK-TRUST"),
+            "{module}::catalog() must carry the canonical HLT-050-MOBILE-DEEPLINK-TRUST, got {ids:?}",
+        );
+    }
+
+    // ----- Step 3: no-split-IDs contract. No catalog may emit a
+    // per-half rule_id like `HLT-045-IOS` / `HLT-045-ANDROID-*` /
+    // `HLT-050-IOS-*`. The canonical rule_id is what §3 pins and what
+    // registry/proof-lane tests cross-reference — a regression that
+    // splits IDs would surface here.
+    let forbidden_split_prefixes: &[&str] = &[
+        "HLT-045-IOS",
+        "HLT-045-ANDROID",
+        "HLT-045-EXPO",
+        "HLT-050-IOS",
+        "HLT-050-ANDROID",
+    ];
+    for (module, ids) in [
+        ("mobile_common", &common_ids),
+        ("mobile_common::storage_catalog", &storage_ids),
+        ("mobile_ios", &ios_ids),
+        ("mobile_android", &android_ids),
+        ("mobile_expo", &expo_ids),
+        ("mobile_rn", &rn_ids),
+    ] {
+        for id in ids.iter() {
+            for forbidden in forbidden_split_prefixes {
+                assert!(
+                    !id.starts_with(forbidden),
+                    "{module}::catalog() must NOT contain split-ID variant {id:?} (starts with {forbidden:?}) — only the canonical rule_id is allowed per sec 6.6 §C",
+                );
+            }
+        }
+    }
 }
 
 #[test]
@@ -3580,4 +3702,736 @@ fn hlt050_android_half_canonical_check_id() {
             .any(|id| id.starts_with("HLT-050-ANDROID")),
         "mobile_android::catalog() must NOT contain split-ID variants like HLT-050-ANDROID, got {catalog_ids:?}"
     );
+}
+
+// ---- §6.6 §C cross-cutting tests (bead jk-369.17 / 4.11a) -----------------
+//
+// These tests verify the mobile rule ensemble *as a whole* — lane routing,
+// test-map coverage, non-mobile leakage, manifest-redaction across all
+// manifest-key-emitting rules, mobile_platform-field bleed, docs-path
+// exclusion with full-surface fixture, and proof-lane rule-id resolution.
+// All cross-cutting tests require all 8 shipping mobile rules (HLT-044..051)
+// to be registered, which is why they land in 4.11a per the §10 sub-commit
+// gating contract.
+
+/// Mobile rule ID prefixes a non-mobile lane must NEVER list in
+/// `rules_covered`. The set is keyed by the canonical HLT IDs in
+/// `REGISTERED_MOBILE_IDS`; any non-mobile lane that lists one of these
+/// is silently inheriting mobile coverage and the proof system would
+/// report false coverage. Used by both
+/// `mobile_rules_not_leaked_into_non_mobile_lanes` and
+/// `mobile_proof_lane_rules_resolve_to_registered_ids`.
+fn mobile_rule_ids_set() -> std::collections::BTreeSet<&'static str> {
+    REGISTERED_MOBILE_IDS.iter().copied().collect()
+}
+
+#[test]
+fn mobile_lane_and_test_map_are_routed() {
+    // Per sec 6.6 §C `mobile_lane_and_test_map_are_routed` + sec 5 lane
+    // separation contract: assert (a) the union of `rules_covered` across
+    // the two non-placeholder mobile lanes (`mobile-fast` + `mobile-bundle`)
+    // EQUALS the full mobile rule set {HLT-044..051} exactly; (b) the
+    // `mobile-e2e` placeholder lane's `rules_covered` is empty (sec 5
+    // line 408 — reserved for v2 Maestro/Detox); (c) every mobile-fixture
+    // path under `conformance/fixtures/mobile-*-fail/` and
+    // `conformance/fixtures/mobile-*-pass-minimal/` has a `test-map`
+    // entry. The union is taken from only the two non-placeholder lanes
+    // so an accidental addition to `mobile-e2e.rules_covered` does not
+    // silently satisfy the coverage assertion.
+    use std::collections::BTreeSet;
+    let repo = workspace_root();
+
+    // ---- (a) + (b): lane routing union + mobile-e2e empty.
+    let lanes: toml::Value =
+        toml::from_str(&fs::read_to_string(repo.join("agent/proof-lanes.toml")).unwrap()).unwrap();
+    let lane_entries = lanes["lane"]
+        .as_array()
+        .expect("proof-lanes.toml must contain a `[[lane]]` array");
+
+    fn rules_covered_for<'a>(
+        lane_entries: &'a [toml::Value],
+        name: &str,
+    ) -> Vec<&'a str> {
+        let lane = lane_entries
+            .iter()
+            .find(|entry| entry.get("name").and_then(|v| v.as_str()) == Some(name))
+            .unwrap_or_else(|| panic!("agent/proof-lanes.toml missing lane name = {name:?}"));
+        lane.get("rules_covered")
+            .and_then(|value| value.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|value| value.as_str())
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default()
+    }
+
+    let fast_rules: BTreeSet<&str> =
+        rules_covered_for(lane_entries, "mobile-fast").into_iter().collect();
+    let bundle_rules: BTreeSet<&str> =
+        rules_covered_for(lane_entries, "mobile-bundle").into_iter().collect();
+    let e2e_rules: Vec<&str> = rules_covered_for(lane_entries, "mobile-e2e");
+
+    // mobile-e2e is intentionally a placeholder lane in v1; its
+    // `rules_covered` must stay empty (sec 5 + sec 6.6 §C lines 1738-1743).
+    // Asserting from only the two non-placeholder lanes also prevents an
+    // accidental addition to `mobile-e2e.rules_covered` from silently
+    // satisfying the union assertion below.
+    assert!(
+        e2e_rules.is_empty(),
+        "mobile-e2e is a v1 placeholder lane (reserved for Maestro/Detox); rules_covered must stay empty per sec 5, got {e2e_rules:?}",
+    );
+
+    let union: BTreeSet<&str> = fast_rules.union(&bundle_rules).copied().collect();
+    let expected_mobile_ids: BTreeSet<&str> =
+        REGISTERED_MOBILE_IDS.iter().copied().collect();
+    assert_eq!(
+        union,
+        expected_mobile_ids,
+        "union of mobile-fast + mobile-bundle rules_covered must equal {{HLT-044..051}} exactly per sec 6.6 §C",
+    );
+
+    // ---- (c): every mobile-fixture path has a test-map entry.
+    let test_map: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(repo.join("agent/test-map.json")).unwrap(),
+    )
+    .unwrap();
+    let entries = test_map["tests"]
+        .as_object()
+        .expect("agent/test-map.json must contain a `tests` object");
+    // Conformance fixtures landed across beads 4a–4i; this list mirrors
+    // the §6.2 mobile-fixture inventory pinned by jk-369.4 through jk-369.16
+    // (8 shipping fail fixtures + 2 pass fixtures + 2 negative-gating fixtures).
+    let mobile_fixture_paths: &[&str] = &[
+        "conformance/fixtures/mobile-secrets-fail/",
+        "conformance/fixtures/mobile-permissions-fail/",
+        "conformance/fixtures/mobile-privacy-manifest-fail/",
+        "conformance/fixtures/mobile-storage-fail/",
+        "conformance/fixtures/mobile-native-arch-fail/",
+        "conformance/fixtures/mobile-bundle-size-ios-fail/",
+        "conformance/fixtures/mobile-bundle-size-android-fail/",
+        "conformance/fixtures/mobile-deeplink-trust-fail/",
+        "conformance/fixtures/mobile-a11y-fail/",
+        "conformance/fixtures/mobile-hl3-pass-minimal/",
+        "conformance/fixtures/mobile-monorepo-hl3-pass-minimal/",
+        "conformance/fixtures/rust-only-no-mobile-findings/",
+        "conformance/fixtures/web-react-no-mobile-findings/",
+    ];
+    for path in mobile_fixture_paths {
+        assert!(
+            entries.contains_key(*path),
+            "agent/test-map.json missing entry for mobile fixture {path:?}",
+        );
+    }
+    // The integration-test file itself must be routed.
+    assert!(
+        entries.contains_key("crates/jankurai/tests/mobile_bad_behavior.rs"),
+        "agent/test-map.json missing entry for crates/jankurai/tests/mobile_bad_behavior.rs",
+    );
+}
+
+#[test]
+fn mobile_rules_not_leaked_into_non_mobile_lanes() {
+    // Per sec 6.6 §C `mobile_rules_not_leaked_into_non_mobile_lanes`:
+    // mobile-fast / mobile-bundle / mobile-e2e are the ONLY lanes
+    // permitted to list HLT-044..051 in `rules_covered`. Other lanes
+    // (fast / ratchet / security / etc.) MUST NOT silently inherit
+    // mobile rules — that would make the proof system report false
+    // coverage. Kept as its own test because a failure here vs. a
+    // failure in `mobile_lane_and_test_map_are_routed` has different
+    // remediation (remove an entry vs. add one).
+    //
+    // Additionally asserts the `mobile-e2e` routing-forbidden rule per
+    // sec 6.6 §C lines 1752-1763: no test-map command may invoke the
+    // `mobile-e2e` lane. The mobile-e2e placeholder exits non-zero by
+    // design (sec 5), so routing any real proof obligation through it
+    // would inherit the failure and produce a permanent red lane for
+    // v1 adopters.
+    let repo = workspace_root();
+    let lanes: toml::Value =
+        toml::from_str(&fs::read_to_string(repo.join("agent/proof-lanes.toml")).unwrap()).unwrap();
+    let lane_entries = lanes["lane"]
+        .as_array()
+        .expect("proof-lanes.toml must contain a `[[lane]]` array");
+
+    let mobile_ids = mobile_rule_ids_set();
+    let permitted_mobile_lanes: &[&str] = &["mobile-fast", "mobile-bundle", "mobile-e2e"];
+    for entry in lane_entries {
+        let Some(name) = entry.get("name").and_then(|v| v.as_str()) else {
+            continue;
+        };
+        if permitted_mobile_lanes.contains(&name) {
+            continue;
+        }
+        let Some(rules) = entry.get("rules_covered").and_then(|v| v.as_array()) else {
+            continue;
+        };
+        for value in rules {
+            let Some(rule_id) = value.as_str() else {
+                continue;
+            };
+            assert!(
+                !mobile_ids.contains(rule_id),
+                "lane {name:?} must NOT list mobile rule {rule_id:?} in rules_covered \
+                 (only mobile-fast/mobile-bundle/mobile-e2e may); a non-mobile lane silently \
+                 inheriting a mobile rule would make the proof system report false coverage \
+                 per sec 6.6 §C",
+            );
+        }
+    }
+
+    // mobile-e2e routing-forbidden: no test-map command may invoke the
+    // mobile-e2e lane. The placeholder lane exits 2 by design so routing
+    // any real obligation through it would always fail (sec 5). We
+    // detect this by scanning test-map `command` strings for the
+    // `mobile-e2e` substring inside a `cargo run -p jankurai -- lane ...`
+    // or `mobile-e2e` command invocation. The simplest invariant is:
+    // the literal string `mobile-e2e` MUST NOT appear in any test-map
+    // command. (The lane is reachable through `jankurai prove` /
+    // explicit opt-in by name, not through test-map routing.)
+    let test_map: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(repo.join("agent/test-map.json")).unwrap(),
+    )
+    .unwrap();
+    let entries = test_map["tests"]
+        .as_object()
+        .expect("agent/test-map.json must contain a `tests` object");
+    for (path, spec) in entries {
+        let Some(command) = spec.get("command").and_then(|v| v.as_str()) else {
+            continue;
+        };
+        assert!(
+            !command.contains("mobile-e2e"),
+            "test-map entry {path:?} routes through mobile-e2e via command {command:?}; \
+             the mobile-e2e placeholder lane exits non-zero by design (sec 5) and must not \
+             carry any real proof obligation per sec 6.6 §C lines 1752-1763",
+        );
+    }
+}
+
+#[test]
+fn mobile_proof_lane_rules_resolve_to_registered_ids() {
+    // Per sec 6.6 §C `mobile_proof_lane_rules_resolve_to_registered_ids`:
+    // every entry in `rules_covered` for the mobile-* lanes must resolve
+    // through `audit::rules::lookup`. Catches typos and renamed-rule
+    // drift. **Not redundant** with the catalog test — a rule can be
+    // registered in the catalog (caught by the catalog test) but absent
+    // from every lane's `rules_covered` (only the proof-lane test would
+    // catch that), and a lane's `rules_covered` can name a stale ID
+    // that was renamed in the catalog (only the proof-lane test would
+    // catch that). Do not consolidate these into one test.
+    let repo = workspace_root();
+    let lanes: toml::Value =
+        toml::from_str(&fs::read_to_string(repo.join("agent/proof-lanes.toml")).unwrap()).unwrap();
+    let lane_entries = lanes["lane"]
+        .as_array()
+        .expect("proof-lanes.toml must contain a `[[lane]]` array");
+
+    let mobile_lane_names: &[&str] = &["mobile-fast", "mobile-bundle", "mobile-e2e"];
+    for lane_name in mobile_lane_names {
+        let lane = lane_entries
+            .iter()
+            .find(|entry| entry.get("name").and_then(|v| v.as_str()) == Some(*lane_name))
+            .unwrap_or_else(|| panic!("agent/proof-lanes.toml missing mobile lane {lane_name:?}"));
+        let Some(rules) = lane.get("rules_covered").and_then(|v| v.as_array()) else {
+            continue;
+        };
+        for value in rules {
+            let rule_id = value
+                .as_str()
+                .unwrap_or_else(|| panic!("rules_covered entry in lane {lane_name:?} must be a string, got {value:?}"));
+            let resolved = jankurai::audit::rules::lookup(rule_id);
+            assert!(
+                resolved.is_some(),
+                "lane {lane_name:?} lists rules_covered = {rule_id:?} which does not resolve via audit::rules::lookup; \
+                 likely a typo or a rule renamed in audit::rules::RULES without updating the lane",
+            );
+            // Cross-check: the resolved RuleSpec's id matches the string
+            // (lookup matches by id; this is defensive in case lookup
+            // ever case-folds).
+            assert_eq!(
+                resolved.unwrap().id,
+                rule_id,
+                "lookup mismatch for {rule_id:?} in lane {lane_name:?}",
+            );
+        }
+    }
+}
+
+#[test]
+fn mobile_platform_field_absent_on_non_mobile_findings() {
+    // Per sec 6.6 §C `mobile_platform_field_absent_on_non_mobile_findings`:
+    // construct one fixture that **simultaneously** triggers one mobile
+    // rule (HLT-046-MOBILE-PRIVACY-MANIFEST — the iOS-only PrivacyInfo
+    // detector that always emits `mobile_platform: ios` per
+    // mobile_ios.rs:595) and one non-mobile rule (HLT-010-SECRET-SPRAWL
+    // in a non-mobile path), run the audit once, and assert the
+    // `mobile_platform:` evidence label is present on the mobile finding
+    // and **absent** on the non-mobile finding. One fixture, one
+    // assertion, covers the cross-cutting contract that the
+    // `mobile_platform:` evidence label doesn't leak onto unrelated
+    // rule families.
+    //
+    // We choose HLT-046 (not HLT-044) because HLT-044's `mobile_platform`
+    // evidence label is deferred to the schema-extension commit (sec 6.6
+    // §C future-extension hook — see `mobile_secrets_findings_set_mobile_platform_cross_when_applicable`'s
+    // documented v1-shape comment); HLT-046 / HLT-048 / HLT-049 / HLT-050
+    // / HLT-045 are the rules currently emitting the label.
+    //
+    // The HLT-010 trigger lives in a non-mobile path (`infra/leaked.env`)
+    // — the §C non-doubling suppression is path-aware, so HLT-010 fires
+    // normally there.
+    let repo = tempdir().unwrap();
+    rn_bare_layout(repo.path());
+    // Mobile finding: rn_bare_layout creates the `ios/` directory but
+    // no PrivacyInfo.xcprivacy → HLT-046 fires condition (1) file-missing.
+    // The detector adds `mobile_platform: ios` evidence per mobile_ios.rs:595.
+    //
+    // Non-mobile finding: HLT-010 trigger in `infra/leaked.env` —
+    // not a mobile path, not an RN-source extension. Fires HLT-010
+    // exactly once per the §C non-doubling contract.
+    write(
+        &repo.path().join("infra/leaked.env"),
+        "AWS_KEY=AKIAIOSFODNN7EXAMPLE\n",
+    );
+
+    let result = jankurai::audit::run_audit(repo.path(), &[]).unwrap();
+    let hlt046: Vec<&Finding> = result
+        .findings
+        .iter()
+        .filter(|f| f.rule_id.as_deref() == Some("HLT-046-MOBILE-PRIVACY-MANIFEST"))
+        .collect();
+    let hlt010: Vec<&Finding> = result
+        .findings
+        .iter()
+        .filter(|f| f.rule_id.as_deref() == Some("HLT-010-SECRET-SPRAWL"))
+        .collect();
+
+    let mobile_finding = hlt046
+        .first()
+        .copied()
+        .expect("expected one HLT-046 finding for missing PrivacyInfo.xcprivacy");
+    let non_mobile_finding = hlt010
+        .first()
+        .copied()
+        .expect("expected one HLT-010 finding from the non-mobile-path .env secret");
+
+    // Mobile finding carries a `mobile_platform:` evidence label per
+    // sec 6.6 §C mapping (HLT-046 ⇒ ios).
+    assert!(
+        mobile_finding
+            .evidence
+            .iter()
+            .any(|line| line.starts_with("mobile_platform: ")),
+        "mobile (HLT-046) finding must carry a `mobile_platform:` evidence label, got {:?}",
+        mobile_finding.evidence,
+    );
+    // Non-mobile finding must NOT carry the `mobile_platform:` label —
+    // the field is mobile-rule-scoped and must not bleed onto unrelated
+    // rule families.
+    assert!(
+        !non_mobile_finding
+            .evidence
+            .iter()
+            .any(|line| line.starts_with("mobile_platform: ")),
+        "non-mobile (HLT-010) finding must NOT carry a `mobile_platform:` evidence label \
+         — the field is mobile-rule-scoped per sec 6.6 §C, got {:?}",
+        non_mobile_finding.evidence,
+    );
+}
+
+#[test]
+fn mobile_manifest_evidence_does_not_carry_identifier_values() {
+    // Per sec 6.6 §C `mobile_manifest_evidence_does_not_carry_identifier_values`:
+    // HLT-045/046/050 emit findings whose `evidence` carries a
+    // `manifest-key:` pointer (PlistKeyPath / XPath / JSON-Pointer)
+    // per the §7.1 redaction contract — never the raw key/identifier
+    // value. The substring sweep catches a regression where the
+    // detector accidentally splats a literal value (e.g. a TeamID,
+    // a bundle identifier, an Android package name) into evidence.
+    //
+    // Three sub-cases, one per HLT family:
+    //   - HLT-045 Android half (manifest-key = XPath into AndroidManifest.xml)
+    //   - HLT-046 (manifest-key = PlistKeyPath into PrivacyInfo.xcprivacy)
+    //   - HLT-050 Android half (manifest-key = XPath citing declared
+    //     `package` attribute)
+    //
+    // For each, we plant a fixture whose underlying identifier is a
+    // realistic-looking value (containing 4+ character substrings the
+    // detector would have to actively quote to leak), run the audit,
+    // and sweep every evidence entry for any 4+ character substring
+    // of the planted value.
+
+    fn assert_no_substring_leak(evidence: &[String], identifier: &str, label: &str) {
+        let bytes = identifier.as_bytes();
+        if bytes.len() < 4 {
+            return;
+        }
+        for window_size in 4..=bytes.len() {
+            for window in bytes.windows(window_size) {
+                let Ok(needle) = std::str::from_utf8(window) else {
+                    continue;
+                };
+                for entry in evidence {
+                    // Skip the `manifest-key:` pointer and `file:` path —
+                    // by §7.1's redaction contract these are the
+                    // structural identifiers (e.g. an XPath citing
+                    // `package='com.example.fixture'` lifts the declared
+                    // attribute path as the structural pointer; the
+                    // `file:` line lifts the manifest's on-disk path).
+                    // The substring-leak we are guarding against is in
+                    // the *content* arms (reason, condition, mode,
+                    // mobile_platform, severity, hardness, confidence).
+                    if entry.starts_with("manifest-key: ") || entry.starts_with("file: ") {
+                        continue;
+                    }
+                    assert!(
+                        !entry.trim().contains(needle),
+                        "{label}: redaction violation — evidence entry {entry:?} contains substring {needle:?} of identifier {identifier:?}",
+                    );
+                }
+            }
+        }
+    }
+
+    // ---- Sub-case 1: HLT-045 Android half. Plant an AndroidManifest.xml
+    // declaring a permission whose suffix (`READ_MEDIA_PRIVATE_FOO`) is
+    // a 4+ character literal that, if leaked into a content arm,
+    // would be visible to the sweep.
+    {
+        let repo = tempdir().unwrap();
+        monorepo_rn_layout(repo.path());
+        let permission_suffix = "READ_MEDIA_PRIVATE_FOO";
+        let permission = format!("android.permission.{permission_suffix}");
+        write_android_manifest_with_permission(repo.path(), "apps/mobile/android", &permission);
+        let findings = findings_for(repo.path(), "HLT-045-MOBILE-PERMISSIONS");
+        let android_finding = findings
+            .iter()
+            .find(|f| {
+                f.evidence
+                    .iter()
+                    .any(|line| line == "mobile_platform: android")
+            })
+            .expect("expected one HLT-045 Android-half finding for the planted permission");
+        // The manifest-key pointer is allowed to carry the structural
+        // identifier (XPath citing the permission name) — assert it's
+        // present so we know we're sweeping a real finding.
+        assert!(
+            android_finding
+                .evidence
+                .iter()
+                .any(|line| line.starts_with("manifest-key: ")),
+            "HLT-045 Android-half evidence must carry a manifest-key pointer, got {:?}",
+            android_finding.evidence,
+        );
+        assert_no_substring_leak(
+            &android_finding.evidence,
+            permission_suffix,
+            "HLT-045 Android-half",
+        );
+    }
+
+    // ---- Sub-case 2: HLT-046. Plant the rn-bare layout (so HLT-046
+    // fires the file-missing condition). The substantive redaction
+    // assertion here is structural — for file-missing there is no
+    // user-controlled content to leak, so we assert the evidence
+    // shape carries the §7.1 ManifestKey grammar (path + pointer
+    // entries) and that no content arm carries unstructured prose
+    // referencing the (yet-to-exist) plist's interior.
+    //
+    // To make the sweep substantive, we plant a sibling file
+    // alongside the (missing) PrivacyInfo.xcprivacy whose name
+    // contains a sentinel substring — if a regression accidentally
+    // walks the iOS directory and splats sibling-file names into
+    // evidence, the sweep catches it.
+    {
+        let repo = tempdir().unwrap();
+        rn_bare_layout(repo.path());
+        // Plant a sibling file whose name carries a 4+ char sentinel.
+        // The HLT-046 detector should not enumerate this file.
+        write(
+            &repo.path().join("ios/Sentinel-LEAKVALUE-XYZ.txt"),
+            "do-not-leak\n",
+        );
+        let findings = findings_for(repo.path(), "HLT-046-MOBILE-PRIVACY-MANIFEST");
+        let finding = findings
+            .first()
+            .expect("expected one HLT-046 finding for missing PrivacyInfo.xcprivacy");
+        assert!(
+            finding
+                .evidence
+                .iter()
+                .any(|line| line.starts_with("manifest-key: ")),
+            "HLT-046 evidence must carry a manifest-key pointer, got {:?}",
+            finding.evidence,
+        );
+        // The §7.1 redaction sweep against a sentinel-bearing sibling
+        // file name. Other content arms (condition, mobile_platform)
+        // must not splat the sentinel.
+        assert_no_substring_leak(&finding.evidence, "LEAKVALUE", "HLT-046");
+    }
+
+    // ---- Sub-case 3: HLT-050 Android half. Plant a deeplink manifest
+    // with a realistic-looking package identifier (`com.example.privatebrand`)
+    // and a broken assetlinks.json. The XPath manifest-key pointer
+    // cites the declared `package` attribute as its structural anchor
+    // (allowed by §7.1); content arms (reason, mobile_platform) must
+    // not splat the identifier.
+    {
+        let repo = tempdir().unwrap();
+        monorepo_rn_layout(repo.path());
+        let package = "com.example.privatebrand";
+        write_android_deeplink_manifest(
+            repo.path(),
+            "apps/mobile/android/AndroidManifest.xml",
+            package,
+        );
+        write_broken_assetlinks(repo.path(), "apps/mobile");
+        let findings = findings_for(repo.path(), "HLT-050-MOBILE-DEEPLINK-TRUST");
+        let android_finding = findings
+            .iter()
+            .find(|f| {
+                f.evidence
+                    .iter()
+                    .any(|line| line == "mobile_platform: android")
+            })
+            .expect("expected one HLT-050 Android-half finding for the broken-assetlinks fixture");
+        assert!(
+            android_finding
+                .evidence
+                .iter()
+                .any(|line| line.starts_with("manifest-key: ")),
+            "HLT-050 Android-half evidence must carry a manifest-key pointer, got {:?}",
+            android_finding.evidence,
+        );
+        // Sweep against the unique brand-suffix substring (`privatebrand`)
+        // rather than the full `com.example.privatebrand` literal so we
+        // catch a regression that strips the package prefix but still
+        // leaks the discriminating suffix. The manifest-key pointer
+        // itself is exempted (see the sweep helper).
+        assert_no_substring_leak(
+            &android_finding.evidence,
+            "privatebrand",
+            "HLT-050 Android-half",
+        );
+    }
+}
+
+/// Build a "full-surface" mobile fixture per sec 6.6 §C
+/// `mobile_rules_stay_out_of_docs_tips_reference_and_generated_paths`.
+/// Every one of the eight shipping mobile rules has its surface gate
+/// live — RN >= 0.82 in `package.json`, native dirs at the repo root
+/// with passing manifests, valid AASA + assetlinks, an `app.json` with
+/// the Expo block, and seeded baselines with `not_applicable: true` so
+/// HLT-049 stays inert without forcing a regression measurement. The
+/// resulting repo emits **zero** mobile findings on the happy path,
+/// which is the precondition for asserting "trigger strings under
+/// docs/tips/reference/generated emit zero findings".
+fn full_surface_mobile_fixture(repo: &Path) {
+    // ---- package.json: RN >= 0.82 (so HLT-048 surface gate is live).
+    write(
+        &repo.join("package.json"),
+        r#"{
+  "name": "fullsurfaceapp",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "react": "18.2.0",
+    "react-native": "^0.82.0"
+  }
+}
+"#,
+    );
+    // ---- app.json: declares Expo + newArchEnabled:true + Hermes so
+    // HLT-048 surface is live without firing on the happy-path config,
+    // and declares iOS+Android Expo blocks so the Expo surface is live.
+    write(
+        &repo.join("app.json"),
+        r#"{
+  "expo": {
+    "name": "fullsurface",
+    "slug": "fullsurface",
+    "newArchEnabled": true,
+    "jsEngine": "hermes",
+    "ios": { "bundleIdentifier": "com.example.fullsurface" },
+    "android": { "package": "com.example.fullsurface" }
+  }
+}
+"#,
+    );
+    // ---- ios/ at repo root: Info.plist (no permission keys → HLT-045
+    // iOS half silent), PrivacyInfo.xcprivacy (declares one required-
+    // reason API → HLT-046 silent), apple-app-site-association (valid
+    // → HLT-050 iOS half silent).
+    fs::create_dir_all(repo.join("ios")).unwrap();
+    write(
+        &repo.join("ios/Info.plist"),
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict/></plist>\n",
+    );
+    write_safe_privacy_manifest(&repo.join("ios/PrivacyInfo.xcprivacy"));
+    write_valid_aasa(repo, "ios");
+    // ---- android/ at repo root: AndroidManifest.xml (no permissions →
+    // HLT-045 Android half silent), valid assetlinks.json under
+    // .well-known → HLT-050 Android half silent.
+    fs::create_dir_all(repo.join("android")).unwrap();
+    write(
+        &repo.join("android/AndroidManifest.xml"),
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<manifest/>\n",
+    );
+    write_valid_assetlinks(repo, "android");
+    // ---- Bundle-size baselines with `not_applicable: true` so HLT-049
+    // is inert without seeding a current-measurement pair (sec 6.5
+    // skip-silent semantics).
+    write_bundle_size_baseline(repo, "ios", 0, /* not_applicable */ true);
+    write_bundle_size_baseline(repo, "android", 0, /* not_applicable */ true);
+}
+
+#[test]
+fn mobile_rules_stay_out_of_docs_tips_reference_and_generated_paths() {
+    // Per sec 6.6 §C `mobile_rules_stay_out_of_docs_tips_reference_and_generated_paths`
+    // (sec 6.6 lines 1490-1529): plant a full-surface mobile fixture so
+    // every one of the eight rule bodies actually executes (otherwise
+    // zero findings would be vacuous for the rules whose surface gate
+    // short-circuited), then drop trigger strings under `docs/`,
+    // `tips/`, `reference/`, `generated/`, **and** platform-specific
+    // subpaths (`docs/ios/`, `docs/android/`, `reference/agent/
+    // baselines/`). Assert all eight shipping mobile rules
+    // (HLT-044..051) emit ZERO findings. The platform-subdirectory
+    // triggers are the actual failure mode: a path filter that exempts
+    // `docs/` at the top level but forgets `docs/ios/` is also
+    // documentation.
+    let repo = tempdir().unwrap();
+    full_surface_mobile_fixture(repo.path());
+
+    // ---- Sanity check: confirm the happy-path fixture emits zero
+    // mobile findings BEFORE any trigger strings are planted. If the
+    // fixture itself leaks findings, the zero-findings assertion below
+    // would pass for the wrong reason. (Run a quick audit at this
+    // point — if any mobile rule fires on the bare full-surface, the
+    // fixture is misconfigured and this test would be vacuous.)
+    {
+        let pre_result = jankurai::audit::run_audit(repo.path(), &[]).unwrap();
+        let pre_mobile: Vec<&Finding> = pre_result
+            .findings
+            .iter()
+            .filter(|f| {
+                f.rule_id
+                    .as_deref()
+                    .is_some_and(|id| REGISTERED_MOBILE_IDS.contains(&id))
+            })
+            .collect();
+        assert!(
+            pre_mobile.is_empty(),
+            "full-surface fixture is misconfigured: emits mobile findings on the happy path before any docs-trigger is planted, got {pre_mobile:?}",
+        );
+    }
+
+    // ---- Top-level docs/tips/reference/generated triggers. Every
+    // trigger string is one a real detector would normally fire on
+    // (an `AKIA…` secret, a permission key, a screen with a missing
+    // accessibility label, etc.); under a path filter that exempts
+    // `docs/` etc., the detectors must stay silent.
+    //
+    // HLT-044 (secrets) trigger.
+    write(
+        &repo.path().join("docs/notes.tsx"),
+        "const K = \"AKIAIOSFODNN7EXAMPLE\";\n",
+    );
+    // HLT-047 (storage) trigger.
+    write(
+        &repo.path().join("tips/playground.tsx"),
+        "import AsyncStorage from \"@react-native-async-storage/async-storage\";\nexport async function save(v: string) { await AsyncStorage.setItem(\"user_password\", v); }\n",
+    );
+    // HLT-051 (a11y) trigger — RN TouchableOpacity missing
+    // accessibilityLabel.
+    write(
+        &repo.path().join("reference/Screen.tsx"),
+        r#"import { TouchableOpacity } from 'react-native';
+export function Demo({ onPay }) {
+  return (
+    <TouchableOpacity onPress={onPay}>
+      <Text>Pay now</Text>
+    </TouchableOpacity>
+  );
+}
+"#,
+    );
+    // HLT-031 trigger inside `generated/` would normally fire HLT-031
+    // (TypeScript bad-behavior) but generated paths are also excluded;
+    // we use a mobile-ish snippet here.
+    write(
+        &repo.path().join("generated/Screen.tsx"),
+        "import { TouchableOpacity } from 'react-native';\nexport default <TouchableOpacity onPress={() => {}}/>;\n",
+    );
+
+    // ---- Platform-subdirectory triggers per sec 6.6 §C lines 1520-1529.
+    // These are the actual failure mode: a path filter exempting
+    // `docs/` at the top level must also exempt `docs/ios/`,
+    // `docs/android/`, etc.
+    //
+    // HLT-045 / HLT-046 iOS trigger: plant a "docs" PrivacyInfo and an
+    // Info.plist that *would* fire HLT-045/HLT-046 if scanned, under
+    // `docs/ios/`.
+    write(
+        &repo.path().join("docs/ios/PrivacyInfo.xcprivacy"),
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict/></plist>\n",
+    );
+    write_info_plist_with_permission(
+        repo.path(),
+        "docs/ios",
+        "NSCameraUsageDescription",
+        "would otherwise fire HLT-045",
+    );
+    // HLT-045 / HLT-050 Android trigger inside `docs/android/`.
+    write_android_manifest_with_permission(
+        repo.path(),
+        "docs/android",
+        "android.permission.READ_PHONE_STATE",
+    );
+    write_broken_assetlinks(repo.path(), "docs/android");
+    // HLT-049 baseline + current under `reference/agent/baselines/` —
+    // would fire a regression if scanned from `agent/baselines/`.
+    write(
+        &repo.path().join("reference/agent/baselines/main.bundle-size.ios.json"),
+        r#"{
+  "schema_version": "1.0.0",
+  "platform": "ios",
+  "captured_at": "2026-05-15T16:20:05Z",
+  "total_bytes": 1000000,
+  "top_modules": [],
+  "not_applicable": false
+}
+"#,
+    );
+    write(
+        &repo.path().join("reference/agent/baselines/current.bundle-size.ios.json"),
+        r#"{
+  "schema_version": "1.0.0",
+  "platform": "ios",
+  "captured_at": "2026-05-17T10:00:00Z",
+  "total_bytes": 1500000,
+  "top_modules": [],
+  "not_applicable": false
+}
+"#,
+    );
+
+    // ---- Run the audit and assert ZERO findings for every shipping
+    // mobile rule. Eight assertions, one per rule, so a regression
+    // surfaces with a specific rule_id rather than a generic "the
+    // path filter leaked".
+    let result = jankurai::audit::run_audit(repo.path(), &[]).unwrap();
+    for rule_id in REGISTERED_MOBILE_IDS {
+        let leaks: Vec<&Finding> = result
+            .findings
+            .iter()
+            .filter(|f| f.rule_id.as_deref() == Some(rule_id))
+            .collect();
+        assert!(
+            leaks.is_empty(),
+            "{rule_id} fired on docs/tips/reference/generated paths or platform subdirectories \
+             (docs/ios/, docs/android/, reference/agent/baselines/) — path filter must exempt \
+             these per sec 6.6 §C lines 1490-1529, got {leaks:?}",
+        );
+    }
 }
