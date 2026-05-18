@@ -1834,10 +1834,8 @@ mod mobile_schemas {
                         }
                     }
                 }
-                "boolean" => {
-                    if !instance.is_boolean() {
-                        return Err(format!("{path}: expected boolean, found {instance}"));
-                    }
+                "boolean" if !instance.is_boolean() => {
+                    return Err(format!("{path}: expected boolean, found {instance}"));
                 }
                 _ => {}
             }
