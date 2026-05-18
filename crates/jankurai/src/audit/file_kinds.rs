@@ -6,6 +6,13 @@ const TEXT_BASENAMES: &[&str] = &[
     "Cargo.lock",
     "Cargo.toml",
     "Dockerfile",
+    // iOS Universal-Link manifest (Apple-documented extension-less file
+    // name): JSON body consumed by `HLT-050-MOBILE-DEEPLINK-TRUST` iOS
+    // half. Without this entry the file walker treats it as a binary
+    // blob and the detector cannot parse it. Adopters occasionally rename
+    // the file to `apple-app-site-association.json`; that variant rides on
+    // the `.json` TEXT_EXTS entry.
+    "apple-app-site-association",
     "Gemfile",
     "Gemfile.lock",
     "Justfile",

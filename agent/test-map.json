@@ -229,6 +229,10 @@
       "command": "cargo test -p jankurai --test conformance_runner",
       "purpose": "verify the §6.2 mobile-permissions-fail fixture (monorepo apps/mobile/ with iOS Info.plist + Android AndroidManifest.xml + Expo app.json each declaring a permission without a matching [[permission]] stanza) emits three HLT-045-MOBILE-PERMISSIONS findings (canonical rule_id across all three surface halves — no split IDs) per the sec 6.3 missing-justification mode contract for bead jk-369.7 (4.3a); owned by @neverhuman (Jankurai maintainer handle)"
     },
+    "conformance/fixtures/mobile-deeplink-trust-fail/": {
+      "command": "cargo test -p jankurai --test conformance_runner",
+      "purpose": "verify the §6.2 mobile-deeplink-trust-fail fixture (monorepo apps/mobile/ with a broken apple-app-site-association manifest that parses as JSON but omits applinks.details) emits one HLT-050-MOBILE-DEEPLINK-TRUST iOS-half finding (canonical rule_id, no split IDs) at the §3 v1 downgrade severity medium / hardness soft / confidence medium per the sec 6.7 promotion criterion for bead jk-369.15 (4.9a); owned by @neverhuman (Jankurai maintainer handle)"
+    },
     "conformance/fixtures/rust-only-no-mobile-findings/": {
       "command": "cargo test -p jankurai --test conformance_smoke",
       "purpose": "verify the §6.2 rust-only-no-mobile-findings negative-gating fixture (Rust + Postgres, no package.json, no ios/, no android/, no app.json) catches the regression where a mobile detector keys on Cargo.toml instead of consulting MobileSurface; owned by @neverhuman (Jankurai maintainer handle)"
@@ -268,6 +272,10 @@
     "conformance/expected/mobile-storage-fail.repo-score.json": {
       "command": "cargo test -p jankurai --test conformance_runner",
       "purpose": "verify the §7.1 mobile-storage-fail expected repo-score JSON locks the primary_rule_id=HLT-047-MOBILE-STORAGE + block audit decision per the §7.1 storage-key pattern enumeration; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/expected/mobile-deeplink-trust-fail.repo-score.json": {
+      "command": "cargo test -p jankurai --test conformance_runner",
+      "purpose": "verify the §6.2 mobile-deeplink-trust-fail expected repo-score JSON locks the primary_rule_id=HLT-050-MOBILE-DEEPLINK-TRUST + block audit decision plus one expected finding (iOS half, mobile_platform=ios, reason=missing-applinks, severity=medium, hardness=soft, confidence=medium) per the sec 6.7 promotion criterion for bead jk-369.15 (4.9a); owned by @neverhuman (Jankurai maintainer handle)"
     },
     "conformance/expected/rust-only-no-mobile-findings.repo-score.json": {
       "command": "cargo test -p jankurai --test conformance_smoke",

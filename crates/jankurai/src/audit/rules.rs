@@ -1070,6 +1070,46 @@ pub const RULES: &[RuleSpec] = &[
         cap_key: None,
         confidence_policy: ConfidencePolicy::High,
     },
+    // HLT-050 lands per mobile_app_support_plan.md sec 10 sub-commit 4i (split
+    // by epic-quality-pass into 4.9a iOS half — bead jk-369.15 — and 4.9b
+    // Android half — bead jk-i7k). Universal/App-Link trust detector across
+    // two module halves (iOS `apple-app-site-association`, Android
+    // `assetlinks.json`) both returning the canonical
+    // `HLT-050-MOBILE-DEEPLINK-TRUST` rule_id (NOT split IDs HLT-050-IOS /
+    // HLT-050-ANDROID) per sec C catalog assertion.
+    //
+    // v1 scope (this bead, 4.9a iOS half): local file presence + JSON
+    // parseability + required-key presence (`applinks.details` for AASA).
+    // Live CDN/HTTPS fetch + cert-fingerprint + bundle-ID matching are
+    // deferred to v2 per sec 6.7 promotion criterion. The detector ships
+    // at the §3 v1 downgrade — `severity: medium`, `hardness: soft`,
+    // `confidence: medium` — until §6.7 validity contract lands.
+    RuleSpec {
+        id: "HLT-050-MOBILE-DEEPLINK-TRUST",
+        name: "Mobile deep-link trust manifest missing or malformed",
+        category: "security",
+        tlr: "Security, secrets, agency",
+        lane: "security",
+        docs_url: "docs/BAD_IOS.md",
+        owner_hint: "@neverhuman",
+        evidence_kind: "policy-manifest",
+        // §3 v1 downgrade: severity medium (drives hardness soft via
+        // hardness_for_severity) so the rule rides as advisory in v1.
+        // Promotion to severity high requires the §6.7 validity contract.
+        severity: "medium",
+        repairable: true,
+        repair_eligibility: RepairEligibility::HumanRequired,
+        repair_risk: RepairRisk::Medium,
+        repair_reason:
+            "deep-link manifest edits require platform-policy review (associated-domain entitlements, cert fingerprints) and cannot be automated",
+        status: RuleStatus::Stable,
+        standard_section: "Mobile Deeplink Trust",
+        // Dimension-driven, not capped: a malformed AASA / assetlinks
+        // manifest is a policy-manifest gap, not a recurring leak class.
+        cap_key: None,
+        // §3 v1 downgrade: confidence medium (presence-only, not validity).
+        confidence_policy: ConfidencePolicy::Medium,
+    },
 ];
 
 pub fn all() -> &'static [RuleSpec] {
