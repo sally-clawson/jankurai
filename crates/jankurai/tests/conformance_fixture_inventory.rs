@@ -14,7 +14,7 @@ fn conformance_fixture_inventory_matches_paper_seed_suite() {
         .unwrap()
         .filter(|entry| entry.as_ref().unwrap().path().is_dir())
         .count();
-    assert_eq!(fixture_count, 16);
+    assert_eq!(fixture_count, 17);
 
     for name in [
         "hl3-pass-minimal",
@@ -31,6 +31,7 @@ fn conformance_fixture_inventory_matches_paper_seed_suite() {
         "mobile-monorepo-hl3-pass-minimal",
         "mobile-secrets-fail",
         "mobile-permissions-fail",
+        "mobile-a11y-fail",
         "rust-only-no-mobile-findings",
         "web-react-no-mobile-findings",
     ] {
@@ -52,5 +53,5 @@ fn conformance_fixture_inventory_matches_paper_seed_suite() {
                 .is_some_and(|ext| ext == "json")
         })
         .count();
-    assert_eq!(expected_json_count, 18);
+    assert_eq!(expected_json_count, 19);
 }

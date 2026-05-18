@@ -112,6 +112,8 @@ pub fn all() -> &'static [LanguageRule] {
         rules.extend_from_slice(crate::audit::language_rules::mobile_ios::catalog());
         rules.extend_from_slice(crate::audit::language_rules::mobile_android::catalog());
         rules.extend_from_slice(crate::audit::language_rules::mobile_expo::catalog());
+        // HLT-051-MOBILE-A11Y per bead jk-369.16 ships in mobile_rn::catalog().
+        rules.extend_from_slice(crate::audit::language_rules::mobile_rn::catalog());
         rules
     });
     RULES.as_slice()

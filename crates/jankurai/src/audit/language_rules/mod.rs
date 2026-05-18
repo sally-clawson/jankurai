@@ -52,5 +52,9 @@ pub fn findings(ctx: &AuditContext) -> Vec<LanguageFinding> {
     out.extend(mobile_ios::findings(ctx));
     out.extend(mobile_android::findings(ctx));
     out.extend(mobile_expo::findings(ctx));
+    // HLT-051-MOBILE-A11Y heuristic per bead jk-369.16 (mobile_app_support_plan.md
+    // sec 3 + sec 10 sub-commit 4i). Gates on `MobileSurface::has_rn` so plain
+    // web React projects (react without react-native) stay silent.
+    out.extend(mobile_rn::findings(ctx));
     out
 }
