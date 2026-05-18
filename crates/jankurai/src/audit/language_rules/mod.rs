@@ -45,5 +45,6 @@ pub fn findings(ctx: &AuditContext) -> Vec<LanguageFinding> {
     // / `has_ios_target` / `has_android_target`) is false, so non-mobile
     // repos pay only the surface-detection cost.
     out.extend(mobile_common::findings(ctx));
+    out.extend(mobile_ios::findings(ctx));
     out
 }

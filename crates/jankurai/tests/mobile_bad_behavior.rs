@@ -9,7 +9,10 @@
 //! because an isolated in-memory `AuditContext` may not load HLT-010's
 //! catalog entries (sec 6.6 §D explicit rationale).
 
-use jankurai::audit::{self, language_rules::mobile_common};
+use jankurai::audit::{
+    self,
+    language_rules::{mobile_common, mobile_ios},
+};
 use jankurai::model::Finding;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -23,7 +26,10 @@ use tempfile::tempdir;
 /// against `mobile_*.rs::catalog()` does not pollute the library's
 /// public API surface for a test-only constant (sec 10.1 lines
 /// 3249-3266).
-pub const REGISTERED_MOBILE_IDS: &[&str] = &["HLT-044-MOBILE-SECRETS"];
+pub const REGISTERED_MOBILE_IDS: &[&str] = &[
+    "HLT-044-MOBILE-SECRETS",
+    "HLT-046-MOBILE-PRIVACY-MANIFEST",
+];
 
 fn write(path: &Path, text: &str) {
     if let Some(parent) = path.parent() {
@@ -131,6 +137,9 @@ fn mobile_catalog_entries_reference_stable_hlt_rules() {
     use std::collections::BTreeSet;
     let mut union: BTreeSet<&'static str> = BTreeSet::new();
     for rule in mobile_common::catalog() {
+        union.insert(rule.hlt_rule_id);
+    }
+    for rule in mobile_ios::catalog() {
         union.insert(rule.hlt_rule_id);
     }
     let expected: BTreeSet<&'static str> = REGISTERED_MOBILE_IDS.iter().copied().collect();
@@ -877,5 +886,128 @@ fn hlt044_allowlist_absent_file_emits_no_findings() {
     assert!(
         governance.is_empty(),
         "expected zero allowlist governance findings when file is absent, got {governance:?}"
+    );
+}
+
+// ---- HLT-046 PrivacyInfo.xcprivacy presence v1 ----------------------------
+//
+// Per sec 10 sub-commit 4d (jk-369.8) + sec 3 v1 downgrade + sec 6.7.
+// v1 detector: file presence + plist XML parses + NSPrivacyAccessedAPITypes
+// non-empty. API-call coverage is the v2 promotion criterion per sec 6.7
+// and is intentionally NOT exercised here.
+
+/// Write a well-formed PrivacyInfo.xcprivacy declaring a single required-
+/// reason API category. Caller picks the on-disk location so both the
+/// monorepo-RN (`apps/mobile/ios/...`) and RN-bare (`ios/...`) layouts can
+/// reuse the body.
+fn write_safe_privacy_manifest(path: &Path) {
+    write(
+        path,
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSPrivacyAccessedAPITypes</key>
+  <array>
+    <dict>
+      <key>NSPrivacyAccessedAPIType</key>
+      <string>NSPrivacyAccessedAPICategoryUserDefaults</string>
+      <key>NSPrivacyAccessedAPITypeReasons</key>
+      <array>
+        <string>CA92.1</string>
+      </array>
+    </dict>
+  </array>
+</dict>
+</plist>
+"#,
+    );
+}
+
+#[test]
+fn mobile_046_risky() {
+    // §C `mobile_<rule>_risky_fixtures_emit_<HLT>_findings` row for
+    // HLT-046. The rn-bare layout used by `rn_bare_layout` creates the
+    // `ios/` directory but does NOT add a `PrivacyInfo.xcprivacy`
+    // file — condition (1) file-missing fires.
+    let repo = tempdir().unwrap();
+    rn_bare_layout(repo.path());
+    let findings = findings_for(repo.path(), "HLT-046-MOBILE-PRIVACY-MANIFEST");
+    assert!(
+        !findings.is_empty(),
+        "expected >= 1 HLT-046 finding on a repo with iOS target but no PrivacyInfo.xcprivacy, got {findings:?}"
+    );
+    let first = &findings[0];
+    assert_eq!(
+        first.check_id, "HLT-046-MOBILE-PRIVACY-MANIFEST:mobile-platform",
+        "check_id should encode rule and category"
+    );
+    assert_eq!(first.path, "ios/PrivacyInfo.xcprivacy");
+    // §7.1 redaction contract: evidence carries the plist key-path
+    // pointer, never the matched substring.
+    assert!(
+        first
+            .evidence
+            .iter()
+            .any(|line| line.starts_with("manifest-key: ")),
+        "evidence missing `manifest-key: <pointer>` entry: {:?}",
+        first.evidence
+    );
+    // Condition label tags which of the three v1 sub-conditions fired.
+    assert!(
+        first
+            .evidence
+            .iter()
+            .any(|line| line == "condition: file-missing"),
+        "evidence missing `condition: file-missing` label: {:?}",
+        first.evidence
+    );
+}
+
+#[test]
+fn mobile_046_safe() {
+    // §C safe near-miss row for HLT-046: a well-formed
+    // PrivacyInfo.xcprivacy whose `NSPrivacyAccessedAPITypes` array is
+    // non-empty MUST NOT emit a finding (all three v1 conditions
+    // satisfied). RN-bare layout puts the file at `ios/
+    // PrivacyInfo.xcprivacy`.
+    let repo = tempdir().unwrap();
+    rn_bare_layout(repo.path());
+    write_safe_privacy_manifest(&repo.path().join("ios/PrivacyInfo.xcprivacy"));
+    let findings = findings_for(repo.path(), "HLT-046-MOBILE-PRIVACY-MANIFEST");
+    assert!(
+        findings.is_empty(),
+        "expected zero HLT-046 findings on a safe PrivacyInfo manifest, got {findings:?}"
+    );
+}
+
+#[test]
+fn mobile_046_sets_mobile_platform_ios() {
+    // §C `mobile_findings_set_mobile_platform_when_applicable` row for
+    // HLT-046 per sec 6.6: HLT-046 ⇒ `"ios"`. The `mobile_platform`
+    // field is not yet wired through `Finding` directly (sec 6.6 §C
+    // future-extension hook); v1 pins the substantive shape via
+    // (a) the rule fires from an iOS-only required-field gate
+    // (`has_ios_target == true`) and (b) the finding's evidence carries
+    // a `mobile_platform: ios` label so the eventual schema extension
+    // has a stable migration target.
+    let repo = tempdir().unwrap();
+    rn_bare_layout(repo.path());
+    // Do NOT write a PrivacyInfo.xcprivacy — we want HLT-046 to fire.
+    let findings = findings_for(repo.path(), "HLT-046-MOBILE-PRIVACY-MANIFEST");
+    let first = findings
+        .first()
+        .expect("expected one HLT-046 finding when PrivacyInfo.xcprivacy is missing");
+    assert_eq!(first.evidence_kind, "manifest-scan");
+    assert_eq!(
+        first.check_id, "HLT-046-MOBILE-PRIVACY-MANIFEST:mobile-platform"
+    );
+    assert!(
+        first
+            .evidence
+            .iter()
+            .any(|line| line == "mobile_platform: ios"),
+        "evidence missing `mobile_platform: ios` label: {:?}",
+        first.evidence
     );
 }

@@ -106,6 +106,7 @@ pub fn all() -> &'static [LanguageRule] {
         rules.extend_from_slice(crate::audit::language_rules::release::catalog());
         rules.extend_from_slice(crate::audit::language_rules::comments::catalog());
         rules.extend_from_slice(crate::audit::language_rules::mobile_common::catalog());
+        rules.extend_from_slice(crate::audit::language_rules::mobile_ios::catalog());
         rules
     });
     RULES.as_slice()
