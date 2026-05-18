@@ -30,6 +30,7 @@ check: quality security-strict conformance score paper
 validate: check
 
 paper:
+    @command -v latexmk >/dev/null || { echo "latexmk not installed; see docs/dev-environment.md"; exit 1; }
     latexmk -pdf -interaction=nonstopmode -halt-on-error -outdir=paper paper/jankurai.tex
 
 score:

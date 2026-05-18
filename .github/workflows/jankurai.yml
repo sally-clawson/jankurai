@@ -3,7 +3,7 @@ name: jankurai
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, "build/**"]
 
 permissions:
   contents: read
@@ -150,3 +150,31 @@ jobs:
             target/jankurai/migration-prompt-verification.md
             target/jankurai/migration-slice-risk.json
             target/jankurai/migration-slice-risk.md
+
+  paper-build:
+    name: paper (latexmk)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+
+      - name: Install TeX toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            texlive-base \
+            texlive-latex-extra \
+            latexmk
+
+      - name: Build paper PDF
+        run: latexmk -pdf -interaction=nonstopmode -halt-on-error -outdir=paper paper/jankurai.tex
+
+      - name: Upload paper PDF
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: paper-pdf
+          if-no-files-found: warn
+          path: paper/jankurai.pdf
