@@ -409,12 +409,18 @@ mod tests {
 
     #[test]
     fn escape_single_quote_inside_value_picks_double_quoted_form() {
-        assert_eq!(escape_string_literal("O'Brien.example"), "\"O'Brien.example\"");
+        assert_eq!(
+            escape_string_literal("O'Brien.example"),
+            "\"O'Brien.example\""
+        );
     }
 
     #[test]
     fn escape_double_quote_inside_value_picks_single_quoted_form() {
-        assert_eq!(escape_string_literal(r#"foo "bar" baz"#), r#"'foo "bar" baz'"#);
+        assert_eq!(
+            escape_string_literal(r#"foo "bar" baz"#),
+            r#"'foo "bar" baz'"#
+        );
     }
 
     #[test]

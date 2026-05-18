@@ -702,12 +702,14 @@ mod tests {
         let path = std::path::Path::new("android/assetlinks.json");
 
         // ACCEPT: empty (document root).
-        assert!(FindingBuilder::evidence_redacted(RedactedEvidence::ManifestKey {
-            path,
-            format: PointerFormat::JsonPointer,
-            pointer: "",
-        })
-        .is_ok());
+        assert!(
+            FindingBuilder::evidence_redacted(RedactedEvidence::ManifestKey {
+                path,
+                format: PointerFormat::JsonPointer,
+                pointer: "",
+            })
+            .is_ok()
+        );
 
         // ACCEPT: deep pointer from the §7.1 worked example.
         let ok = FindingBuilder::evidence_redacted(RedactedEvidence::ManifestKey {
@@ -717,15 +719,19 @@ mod tests {
         });
         assert!(ok.is_ok(), "rejected valid pointer: {ok:?}");
         let lines = ok.unwrap();
-        assert!(lines.iter().any(|l| l.starts_with("manifest-key: /0/target")));
+        assert!(lines
+            .iter()
+            .any(|l| l.starts_with("manifest-key: /0/target")));
 
         // ACCEPT: `~0` (literal `~`) and `~1` (literal `/`) escapes.
-        assert!(FindingBuilder::evidence_redacted(RedactedEvidence::ManifestKey {
-            path,
-            format: PointerFormat::JsonPointer,
-            pointer: "/a~1b/c~0d",
-        })
-        .is_ok());
+        assert!(
+            FindingBuilder::evidence_redacted(RedactedEvidence::ManifestKey {
+                path,
+                format: PointerFormat::JsonPointer,
+                pointer: "/a~1b/c~0d",
+            })
+            .is_ok()
+        );
 
         // REJECT: missing leading slash.
         let bad = FindingBuilder::evidence_redacted(RedactedEvidence::ManifestKey {
@@ -757,12 +763,14 @@ mod tests {
         let path = std::path::Path::new("ios/MyApp/Info.plist");
 
         // ACCEPT: single key.
-        assert!(FindingBuilder::evidence_redacted(RedactedEvidence::ManifestKey {
-            path,
-            format: PointerFormat::PlistKeyPath,
-            pointer: "NSCameraUsageDescription",
-        })
-        .is_ok());
+        assert!(
+            FindingBuilder::evidence_redacted(RedactedEvidence::ManifestKey {
+                path,
+                format: PointerFormat::PlistKeyPath,
+                pointer: "NSCameraUsageDescription",
+            })
+            .is_ok()
+        );
 
         // ACCEPT: slash-joined nested keys (the §7.1 worked example).
         let ok = FindingBuilder::evidence_redacted(RedactedEvidence::ManifestKey {
@@ -774,12 +782,14 @@ mod tests {
 
         // ACCEPT: bracketed array index for the rare `<array>` case (§7.1
         // line 2799 — `NSPrivacyAccessedAPITypes[0]/NSPrivacyAccessedAPIType`).
-        assert!(FindingBuilder::evidence_redacted(RedactedEvidence::ManifestKey {
-            path,
-            format: PointerFormat::PlistKeyPath,
-            pointer: "NSPrivacyAccessedAPITypes/[0]/NSPrivacyAccessedAPIType",
-        })
-        .is_ok());
+        assert!(
+            FindingBuilder::evidence_redacted(RedactedEvidence::ManifestKey {
+                path,
+                format: PointerFormat::PlistKeyPath,
+                pointer: "NSPrivacyAccessedAPITypes/[0]/NSPrivacyAccessedAPIType",
+            })
+            .is_ok()
+        );
 
         // REJECT: empty string.
         let bad = FindingBuilder::evidence_redacted(RedactedEvidence::ManifestKey {
@@ -827,7 +837,9 @@ mod tests {
         });
         assert!(ok.is_ok(), "rejected valid xpath: {ok:?}");
         let lines = ok.unwrap();
-        assert!(lines.iter().any(|l| l.starts_with("manifest-key: /manifest")));
+        assert!(lines
+            .iter()
+            .any(|l| l.starts_with("manifest-key: /manifest")));
 
         // ACCEPT: local-name fallback form (§7.1 line 2813).
         assert!(FindingBuilder::evidence_redacted(RedactedEvidence::ManifestKey {
@@ -866,7 +878,9 @@ mod tests {
         });
         assert!(matches!(
             bad,
-            Err(EvidenceError::XpathInvalid(crate::audit::xpath::XPathError::Empty))
+            Err(EvidenceError::XpathInvalid(
+                crate::audit::xpath::XPathError::Empty
+            ))
         ));
     }
 

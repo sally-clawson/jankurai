@@ -78,14 +78,8 @@ pub struct MobileSurface {
 /// Top-level directory names auto-detection ignores when scanning for
 /// mobile sub-root candidates. Mirrors the §6.1 exclusion list
 /// ("Common non-mobile top-level directories that must **never** match").
-const NEVER_CANDIDATE_DIRS: &[&str] = &[
-    "node_modules",
-    "target",
-    "dist",
-    "build",
-    "docs",
-    "scripts",
-];
+const NEVER_CANDIDATE_DIRS: &[&str] =
+    &["node_modules", "target", "dist", "build", "docs", "scripts"];
 
 /// Detect the mobile surface for `repo_root`, honouring an optional
 /// CLI-supplied sub-root override (`--mobile-root`, wired in bead 4.7b).
@@ -112,10 +106,7 @@ const NEVER_CANDIDATE_DIRS: &[&str] = &[
 ///         Excluded: dot-prefixed directories and the `NEVER_CANDIDATE_DIRS`
 ///         list. Exactly-one candidate → use it; zero-or-multiple → fall
 ///         back to the repo root and emit a one-line stderr advisory.
-pub fn detect_mobile_surface(
-    repo_root: &Path,
-    cli_mobile_root: Option<&Path>,
-) -> MobileSurface {
+pub fn detect_mobile_surface(repo_root: &Path, cli_mobile_root: Option<&Path>) -> MobileSurface {
     let mut surface = MobileSurface::default();
 
     // Step 1: explicit CLI override wins outright.
@@ -364,7 +355,9 @@ fn read_json(path: &Path) -> Option<JsonValue> {
 fn normalize_path_str(path: &Path) -> String {
     let raw = path.to_string_lossy().to_string();
     let s = raw.replace('\\', "/");
-    s.trim_start_matches("./").trim_start_matches('/').to_string()
+    s.trim_start_matches("./")
+        .trim_start_matches('/')
+        .to_string()
 }
 
 /// Internal: `path_str` is `<needle>` itself or has `<needle>/` as a
@@ -1225,8 +1218,7 @@ pub fn permission_governance_findings(ctx: &AuditContext) -> Vec<LanguageFinding
 // ---- mobile-allowlist.toml parsing ----------------------------------------
 
 const MOBILE_ALLOWLIST_PATH: &str = "agent/mobile-allowlist.toml";
-const ALLOWLIST_ALLOWED_RULE_IDS: &[&str] =
-    &["HLT-044-MOBILE-SECRETS", "HLT-047-MOBILE-STORAGE"];
+const ALLOWLIST_ALLOWED_RULE_IDS: &[&str] = &["HLT-044-MOBILE-SECRETS", "HLT-047-MOBILE-STORAGE"];
 
 /// Internal: a single parsed `[[entry]]` row from
 /// `agent/mobile-allowlist.toml`. `honored` is `false` when the row
@@ -1567,8 +1559,7 @@ fn hlt049_bundle_size_findings(
     let mut out = Vec::new();
     for platform in HLT_049_PLATFORMS {
         let baseline_rel = format!("agent/baselines/main.bundle-size.{platform}.json");
-        let default_current_rel =
-            format!("agent/baselines/current.bundle-size.{platform}.json");
+        let default_current_rel = format!("agent/baselines/current.bundle-size.{platform}.json");
         let baseline_path = root.join(&baseline_rel);
 
         // Per sec 6.5 lines 1156-1169: override path wins; otherwise
@@ -1577,20 +1568,19 @@ fn hlt049_bundle_size_findings(
         // (already used to key `current_bundle_size_overrides` at CLI
         // parse time), so the override map's key is the authoritative
         // platform routing.
-        let (current_path, current_rel_for_evidence) = match current_bundle_size_overrides
-            .get(*platform)
-        {
-            Some(override_path) => {
-                let abs = if override_path.is_absolute() {
-                    override_path.clone()
-                } else {
-                    root.join(override_path)
-                };
-                let rel_label = override_path.to_string_lossy().into_owned();
-                (abs, rel_label)
-            }
-            None => (root.join(&default_current_rel), default_current_rel.clone()),
-        };
+        let (current_path, current_rel_for_evidence) =
+            match current_bundle_size_overrides.get(*platform) {
+                Some(override_path) => {
+                    let abs = if override_path.is_absolute() {
+                        override_path.clone()
+                    } else {
+                        root.join(override_path)
+                    };
+                    let rel_label = override_path.to_string_lossy().into_owned();
+                    (abs, rel_label)
+                }
+                None => (root.join(&default_current_rel), default_current_rel.clone()),
+            };
 
         // Sec 6.5 absent-baseline → skip silently for the platform.
         let Some(baseline) = read_bundle_size_artifact(&baseline_path) else {
@@ -1623,9 +1613,7 @@ fn hlt049_bundle_size_findings(
             continue;
         }
 
-        let delta = current
-            .total_bytes
-            .saturating_sub(baseline.total_bytes);
+        let delta = current.total_bytes.saturating_sub(baseline.total_bytes);
         let evidence = vec![
             format!("platform: {platform}"),
             format!("baseline_total_bytes: {}", baseline.total_bytes),
@@ -1720,8 +1708,7 @@ pub(crate) fn classify_secret_pattern_hit(
     //    `scan::secret_hits` exactly).
     for (prefix, _id) in HIGH_ENTROPY_PREFIXES {
         if let Some(byte_range) = match_high_entropy_prefix(line, prefix) {
-            let pattern_id =
-                classify_prefix(prefix).expect("HIGH_ENTROPY_PREFIXES round-trips");
+            let pattern_id = classify_prefix(prefix).expect("HIGH_ENTROPY_PREFIXES round-trips");
             return Some((pattern_id, byte_range));
         }
     }
@@ -1952,8 +1939,7 @@ pub fn storage_findings(ctx: &AuditContext) -> Vec<LanguageFinding> {
             if super::common::nearby_allow(&file.text, idx + 1, HLT_047_RULE_ID) {
                 continue;
             }
-            let Some((pattern_id, byte_range, key_text)) =
-                first_storage_key_hit_on_line(line)
+            let Some((pattern_id, byte_range, key_text)) = first_storage_key_hit_on_line(line)
             else {
                 continue;
             };
@@ -1974,13 +1960,11 @@ pub fn storage_findings(ctx: &AuditContext) -> Vec<LanguageFinding> {
                 continue;
             }
 
-            let evidence = FindingBuilder::evidence_redacted(
-                RedactedEvidence::StorageKey {
-                    path,
-                    byte_range,
-                    pattern_id: pattern_id.as_str(),
-                },
-            )
+            let evidence = FindingBuilder::evidence_redacted(RedactedEvidence::StorageKey {
+                path,
+                byte_range,
+                pattern_id: pattern_id.as_str(),
+            })
             .expect("StorageKey evidence shape always validates");
             // Per §7.1 redaction contract: the matched key name is
             // **not** copied into the finding's `text` / `problem`
@@ -2109,7 +2093,11 @@ fn file_path_is_in_mobile_scope(surface: &MobileSurface, rel_path: &str) -> bool
 /// it not be serialized into the finding's evidence array.
 fn first_storage_key_hit_on_line(
     line: &str,
-) -> Option<(crate::audit::storage_patterns::StorageKeyPatternId, (usize, usize), String)> {
+) -> Option<(
+    crate::audit::storage_patterns::StorageKeyPatternId,
+    (usize, usize),
+    String,
+)> {
     use crate::audit::storage_patterns::classify_storage_key;
     let bytes = line.as_bytes();
     let mut i = 0usize;
@@ -2401,11 +2389,7 @@ mod tests {
                           }
                         }"#,
                     );
-                    write_file(
-                        root,
-                        "app.json",
-                        r#"{ "expo": { "name": "expobare" } }"#,
-                    );
+                    write_file(root, "app.json", r#"{ "expo": { "name": "expobare" } }"#);
                     mkdirs(root, "ios");
                 },
                 cli_mobile_root: None,
@@ -2581,7 +2565,10 @@ mod tests {
 
         let surface = detect_mobile_surface(root, None);
         assert_eq!(
-            surface.mobile_root.as_ref().map(|p| p.to_string_lossy().replace('\\', "/")),
+            surface
+                .mobile_root
+                .as_ref()
+                .map(|p| p.to_string_lossy().replace('\\', "/")),
             Some("apps/mobile".to_string()),
             "auto-detect should resolve to apps/mobile"
         );
@@ -2610,7 +2597,10 @@ mod tests {
 
         let surface = detect_mobile_surface(root, Some(Path::new("custom/path")));
         assert_eq!(
-            surface.mobile_root.as_ref().map(|p| p.to_string_lossy().replace('\\', "/")),
+            surface
+                .mobile_root
+                .as_ref()
+                .map(|p| p.to_string_lossy().replace('\\', "/")),
             Some("custom/path".to_string())
         );
         assert!(surface.has_ios_target);

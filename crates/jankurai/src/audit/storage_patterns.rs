@@ -101,8 +101,9 @@ static TOKEN_RE: Lazy<Regex> = Lazy::new(|| {
         .expect("token regex compiles")
 });
 
-static SESSION_RE: Lazy<Regex> =
-    Lazy::new(|| Regex::new(r"(?i)\b(session|cookie|csrf|xsrf|sid)\b").expect("session regex compiles"));
+static SESSION_RE: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(r"(?i)\b(session|cookie|csrf|xsrf|sid)\b").expect("session regex compiles")
+});
 
 static PII_RE: Lazy<Regex> = Lazy::new(|| {
     Regex::new(
@@ -241,10 +242,7 @@ mod tests {
             StorageKeyPatternId::LooksLikeSession.as_str(),
             "looks_like_session"
         );
-        assert_eq!(
-            StorageKeyPatternId::LooksLikePii.as_str(),
-            "looks_like_pii"
-        );
+        assert_eq!(StorageKeyPatternId::LooksLikePii.as_str(), "looks_like_pii");
     }
 
     #[test]

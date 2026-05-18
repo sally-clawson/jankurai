@@ -209,7 +209,9 @@ fn mobile_catalog_entries_reference_stable_hlt_rules() {
 
     // Helper: collect the catalog's hlt_rule_id set into a BTreeSet so
     // the contains() check below reads cleanly.
-    fn catalog_ids(rules: &[jankurai::audit::language_rules::LanguageRule]) -> BTreeSet<&'static str> {
+    fn catalog_ids(
+        rules: &[jankurai::audit::language_rules::LanguageRule],
+    ) -> BTreeSet<&'static str> {
         rules.iter().map(|rule| rule.hlt_rule_id).collect()
     }
     let common_ids = catalog_ids(mobile_common::catalog());
@@ -276,10 +278,7 @@ fn mobile_catalog_entries_reference_stable_hlt_rules() {
     }
     // HLT-050 (deeplink-trust) is split across two module halves
     // (mobile_ios + mobile_android); both return the canonical rule_id.
-    for (module, ids) in [
-        ("mobile_ios", &ios_ids),
-        ("mobile_android", &android_ids),
-    ] {
+    for (module, ids) in [("mobile_ios", &ios_ids), ("mobile_android", &android_ids)] {
         assert!(
             ids.contains("HLT-050-MOBILE-DEEPLINK-TRUST"),
             "{module}::catalog() must carry the canonical HLT-050-MOBILE-DEEPLINK-TRUST, got {ids:?}",
@@ -352,7 +351,10 @@ fn mobile_secrets_risky_fixtures_emit_hlt044_findings() {
         first.evidence
     );
     assert!(
-        first.evidence.iter().any(|line| line.starts_with("bytes: ")),
+        first
+            .evidence
+            .iter()
+            .any(|line| line.starts_with("bytes: ")),
         "evidence missing `bytes: <start>-<end>` entry: {:?}",
         first.evidence
     );
@@ -540,12 +542,18 @@ fn mobile_secrets_evidence_does_not_carry_match_content() {
     let first = findings.first().expect("expected one HLT-044 finding");
 
     assert!(
-        first.evidence.iter().any(|line| line.starts_with("pattern: ")),
+        first
+            .evidence
+            .iter()
+            .any(|line| line.starts_with("pattern: ")),
         "evidence missing `pattern: <id>` entry: {:?}",
         first.evidence
     );
     assert!(
-        first.evidence.iter().any(|line| line.starts_with("bytes: ")),
+        first
+            .evidence
+            .iter()
+            .any(|line| line.starts_with("bytes: ")),
         "evidence missing `bytes: <start>-<end>` entry: {:?}",
         first.evidence
     );
@@ -607,7 +615,10 @@ fn findings_with_mode<'a>(findings: &'a [Finding], mode: &str) -> Vec<&'a Findin
 fn write_owner_map(repo: &Path, owners: &[&str]) {
     let mut owner_block = serde_json::Map::new();
     for (idx, name) in owners.iter().enumerate() {
-        owner_block.insert(format!("path-{idx}/"), serde_json::Value::String((*name).to_string()));
+        owner_block.insert(
+            format!("path-{idx}/"),
+            serde_json::Value::String((*name).to_string()),
+        );
     }
     let body = serde_json::json!({
         "workspace": "fixture",
@@ -859,11 +870,7 @@ expires    = "2099-12-31"
         let glob_depth: Vec<&Finding> = overbroad
             .iter()
             .copied()
-            .filter(|f| {
-                f.evidence
-                    .iter()
-                    .any(|line| line == "trigger: glob-depth")
-            })
+            .filter(|f| f.evidence.iter().any(|line| line == "trigger: glob-depth"))
             .collect();
         assert!(
             !glob_depth.is_empty(),
@@ -1312,7 +1319,9 @@ fn write_bundle_size_current(repo: &Path, platform: &str, total_bytes: u64, not_
         "not_applicable": not_applicable,
     });
     write(
-        &repo.join(format!("agent/baselines/current.bundle-size.{platform}.json")),
+        &repo.join(format!(
+            "agent/baselines/current.bundle-size.{platform}.json"
+        )),
         &serde_json::to_string_pretty(&body).unwrap(),
     );
 }
@@ -1328,8 +1337,18 @@ fn hlt049_mobile_bundle_size_risky_fixtures_emit_hlt049_findings_ios() {
     // exactly one HLT-049 finding and the platform-routing is unambiguous.
     let repo = tempdir().unwrap();
     rn_bare_layout(repo.path());
-    write_bundle_size_baseline(repo.path(), "ios", 1_000_000, /* not_applicable */ false);
-    write_bundle_size_current(repo.path(), "ios", 1_500_000, /* not_applicable */ false);
+    write_bundle_size_baseline(
+        repo.path(),
+        "ios",
+        1_000_000,
+        /* not_applicable */ false,
+    );
+    write_bundle_size_current(
+        repo.path(),
+        "ios",
+        1_500_000,
+        /* not_applicable */ false,
+    );
 
     let findings = findings_for(repo.path(), "HLT-049-MOBILE-BUNDLE-SIZE");
     assert!(
@@ -1490,8 +1509,10 @@ fn hlt045_android_subcase_fires_on_androidmanifest_only_fixture() {
     );
     // Evidence pointer is an XPath naming the uses-permission element.
     assert!(
-        only.evidence.iter().any(|line| line
-            == "manifest-key: /manifest/uses-permission[@android:name='android.permission.CAMERA']"),
+        only.evidence.iter().any(|line| {
+            line
+            == "manifest-key: /manifest/uses-permission[@android:name='android.permission.CAMERA']"
+        }),
         "Android half evidence must carry the XPath manifest-key pointer, got {:?}",
         only.evidence
     );
@@ -1827,10 +1848,7 @@ export function CheckoutScreen({ onPay }) {
     // the evidence label set so a regression that demotes the rule to
     // "hard" is caught at the test boundary.
     assert!(
-        first
-            .evidence
-            .iter()
-            .any(|line| line == "hardness: soft"),
+        first.evidence.iter().any(|line| line == "hardness: soft"),
         "evidence must carry hardness: soft, got {:?}",
         first.evidence
     );
@@ -1920,7 +1938,8 @@ fn mobile_046_sets_mobile_platform_ios() {
         .expect("expected one HLT-046 finding when PrivacyInfo.xcprivacy is missing");
     assert_eq!(first.evidence_kind, "manifest-scan");
     assert_eq!(
-        first.check_id, "HLT-046-MOBILE-PRIVACY-MANIFEST:mobile-platform"
+        first.check_id,
+        "HLT-046-MOBILE-PRIVACY-MANIFEST:mobile-platform"
     );
     assert!(
         first
@@ -1977,7 +1996,10 @@ fn mobile_storage_risky_fixtures_emit_hlt047_findings() {
         first.evidence
     );
     assert!(
-        first.evidence.iter().any(|line| line.starts_with("bytes: ")),
+        first
+            .evidence
+            .iter()
+            .any(|line| line.starts_with("bytes: ")),
         "evidence missing `bytes: <start>-<end>` entry: {:?}",
         first.evidence
     );
@@ -2129,7 +2151,10 @@ fn mobile_storage_evidence_does_not_carry_key_name() {
         first.evidence
     );
     assert!(
-        first.evidence.iter().any(|line| line.starts_with("bytes: ")),
+        first
+            .evidence
+            .iter()
+            .any(|line| line.starts_with("bytes: ")),
         "evidence missing `bytes: <start>-<end>` entry: {:?}",
         first.evidence
     );
@@ -2218,8 +2243,18 @@ fn hlt049_mobile_bundle_size_risky_fixtures_emit_hlt049_findings_android() {
     // regresses, iOS baseline absent → skip-silent on iOS side.
     let repo = tempdir().unwrap();
     rn_bare_layout(repo.path());
-    write_bundle_size_baseline(repo.path(), "android", 2_000_000, /* not_applicable */ false);
-    write_bundle_size_current(repo.path(), "android", 2_500_000, /* not_applicable */ false);
+    write_bundle_size_baseline(
+        repo.path(),
+        "android",
+        2_000_000,
+        /* not_applicable */ false,
+    );
+    write_bundle_size_current(
+        repo.path(),
+        "android",
+        2_500_000,
+        /* not_applicable */ false,
+    );
 
     let findings = findings_for(repo.path(), "HLT-049-MOBILE-BUNDLE-SIZE");
     assert!(
@@ -2228,7 +2263,10 @@ fn hlt049_mobile_bundle_size_risky_fixtures_emit_hlt049_findings_android() {
     );
     for finding in &findings {
         assert!(
-            finding.evidence.iter().any(|line| line == "platform: android"),
+            finding
+                .evidence
+                .iter()
+                .any(|line| line == "platform: android"),
             "every HLT-049 finding here must be Android-platform; got {:?}",
             finding.evidence
         );
@@ -2303,7 +2341,12 @@ fn hlt049_not_applicable_flag_is_load_bearing() {
         // ---- Row 1: regressing baseline + regressing current, flag on ----
         let repo = tempdir().unwrap();
         rn_bare_layout(repo.path());
-        write_bundle_size_baseline(repo.path(), platform, 1_000_000, /* not_applicable */ false);
+        write_bundle_size_baseline(
+            repo.path(),
+            platform,
+            1_000_000,
+            /* not_applicable */ false,
+        );
         let captured_rel = format!("conformance/captured/{platform}-row1.json");
         write_bundle_size_captured_at(
             repo.path(),
@@ -2341,7 +2384,12 @@ fn hlt049_not_applicable_flag_is_load_bearing() {
         // regardless of how big the current measurement is.
         let repo = tempdir().unwrap();
         rn_bare_layout(repo.path());
-        write_bundle_size_baseline(repo.path(), platform, 1_000_000, /* not_applicable */ true);
+        write_bundle_size_baseline(
+            repo.path(),
+            platform,
+            1_000_000,
+            /* not_applicable */ true,
+        );
         let captured_rel = format!("conformance/captured/{platform}-row2.json");
         write_bundle_size_captured_at(
             repo.path(),
@@ -2370,7 +2418,12 @@ fn hlt049_not_applicable_flag_is_load_bearing() {
         // on disk; the detector must skip-silent for that platform.
         let repo = tempdir().unwrap();
         rn_bare_layout(repo.path());
-        write_bundle_size_baseline(repo.path(), platform, 1_000_000, /* not_applicable */ false);
+        write_bundle_size_baseline(
+            repo.path(),
+            platform,
+            1_000_000,
+            /* not_applicable */ false,
+        );
         let captured_rel = format!("conformance/captured/{platform}-row3-does-not-exist.json");
         // Intentionally do NOT create the file at `captured_rel`.
         let mut overrides = std::collections::BTreeMap::new();
@@ -2978,21 +3031,13 @@ fn hlt045_mobile_permissions_fail_fixture_pins_all_five_tuples() {
 
     // One overdue-expires (low / soft).
     assert!(
-        has_tuple(&[
-            "mode: overdue-expires",
-            "severity: low",
-            "hardness: soft",
-        ]),
+        has_tuple(&["mode: overdue-expires", "severity: low", "hardness: soft",]),
         "expected >= 1 (low, soft) overdue-expires finding, got {findings:?}"
     );
 
     // One unknown-owner (medium / soft).
     assert!(
-        has_tuple(&[
-            "mode: unknown-owner",
-            "severity: medium",
-            "hardness: soft",
-        ]),
+        has_tuple(&["mode: unknown-owner", "severity: medium", "hardness: soft",]),
         "expected >= 1 (medium, soft) unknown-owner finding, got {findings:?}"
     );
 }
@@ -3107,7 +3152,10 @@ fn hlt049_mobile_bundle_size_findings_set_mobile_platform_android_when_applicabl
         first.check_id, "HLT-049-MOBILE-BUNDLE-SIZE:mobile-perf",
         "check_id should encode rule_id + category"
     );
-    assert_eq!(first.path, "agent/baselines/current.bundle-size.android.json");
+    assert_eq!(
+        first.path,
+        "agent/baselines/current.bundle-size.android.json"
+    );
 }
 
 #[test]
@@ -3335,15 +3383,10 @@ expires    = "2099-12-31"
     );
     // severity: high + hardness: hard per sec 6.8 severity table for
     // malformed entries.
-    let high_hard = hlt047_malformed
-        .iter()
-        .copied()
-        .find(|f| {
-            f.evidence
-                .iter()
-                .any(|line| line == "severity: high")
-                && f.evidence.iter().any(|line| line == "hardness: hard")
-        });
+    let high_hard = hlt047_malformed.iter().copied().find(|f| {
+        f.evidence.iter().any(|line| line == "severity: high")
+            && f.evidence.iter().any(|line| line == "hardness: hard")
+    });
     assert!(
         high_hard.is_some(),
         "expected the HLT-047 malformed finding to carry `severity: high` + `hardness: hard` evidence labels, got {hlt047_malformed:?}"
@@ -3748,10 +3791,7 @@ fn mobile_lane_and_test_map_are_routed() {
         .as_array()
         .expect("proof-lanes.toml must contain a `[[lane]]` array");
 
-    fn rules_covered_for<'a>(
-        lane_entries: &'a [toml::Value],
-        name: &str,
-    ) -> Vec<&'a str> {
+    fn rules_covered_for<'a>(lane_entries: &'a [toml::Value], name: &str) -> Vec<&'a str> {
         let lane = lane_entries
             .iter()
             .find(|entry| entry.get("name").and_then(|v| v.as_str()) == Some(name))
@@ -3766,10 +3806,12 @@ fn mobile_lane_and_test_map_are_routed() {
             .unwrap_or_default()
     }
 
-    let fast_rules: BTreeSet<&str> =
-        rules_covered_for(lane_entries, "mobile-fast").into_iter().collect();
-    let bundle_rules: BTreeSet<&str> =
-        rules_covered_for(lane_entries, "mobile-bundle").into_iter().collect();
+    let fast_rules: BTreeSet<&str> = rules_covered_for(lane_entries, "mobile-fast")
+        .into_iter()
+        .collect();
+    let bundle_rules: BTreeSet<&str> = rules_covered_for(lane_entries, "mobile-bundle")
+        .into_iter()
+        .collect();
     let e2e_rules: Vec<&str> = rules_covered_for(lane_entries, "mobile-e2e");
 
     // mobile-e2e is intentionally a placeholder lane in v1; its
@@ -3783,8 +3825,7 @@ fn mobile_lane_and_test_map_are_routed() {
     );
 
     let union: BTreeSet<&str> = fast_rules.union(&bundle_rules).copied().collect();
-    let expected_mobile_ids: BTreeSet<&str> =
-        REGISTERED_MOBILE_IDS.iter().copied().collect();
+    let expected_mobile_ids: BTreeSet<&str> = REGISTERED_MOBILE_IDS.iter().copied().collect();
     assert_eq!(
         union,
         expected_mobile_ids,
@@ -3792,10 +3833,9 @@ fn mobile_lane_and_test_map_are_routed() {
     );
 
     // ---- (c): every mobile-fixture path has a test-map entry.
-    let test_map: serde_json::Value = serde_json::from_str(
-        &fs::read_to_string(repo.join("agent/test-map.json")).unwrap(),
-    )
-    .unwrap();
+    let test_map: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(repo.join("agent/test-map.json")).unwrap())
+            .unwrap();
     let entries = test_map["tests"]
         .as_object()
         .expect("agent/test-map.json must contain a `tests` object");
@@ -3889,10 +3929,9 @@ fn mobile_rules_not_leaked_into_non_mobile_lanes() {
     // the literal string `mobile-e2e` MUST NOT appear in any test-map
     // command. (The lane is reachable through `jankurai prove` /
     // explicit opt-in by name, not through test-map routing.)
-    let test_map: serde_json::Value = serde_json::from_str(
-        &fs::read_to_string(repo.join("agent/test-map.json")).unwrap(),
-    )
-    .unwrap();
+    let test_map: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(repo.join("agent/test-map.json")).unwrap())
+            .unwrap();
     let entries = test_map["tests"]
         .as_object()
         .expect("agent/test-map.json must contain a `tests` object");
@@ -3937,9 +3976,9 @@ fn mobile_proof_lane_rules_resolve_to_registered_ids() {
             continue;
         };
         for value in rules {
-            let rule_id = value
-                .as_str()
-                .unwrap_or_else(|| panic!("rules_covered entry in lane {lane_name:?} must be a string, got {value:?}"));
+            let rule_id = value.as_str().unwrap_or_else(|| {
+                panic!("rules_covered entry in lane {lane_name:?} must be a string, got {value:?}")
+            });
             let resolved = jankurai::audit::rules::lookup(rule_id);
             assert!(
                 resolved.is_some(),
@@ -4392,7 +4431,9 @@ export function Demo({ onPay }) {
     // HLT-049 baseline + current under `reference/agent/baselines/` —
     // would fire a regression if scanned from `agent/baselines/`.
     write(
-        &repo.path().join("reference/agent/baselines/main.bundle-size.ios.json"),
+        &repo
+            .path()
+            .join("reference/agent/baselines/main.bundle-size.ios.json"),
         r#"{
   "schema_version": "1.0.0",
   "platform": "ios",
@@ -4404,7 +4445,9 @@ export function Demo({ onPay }) {
 "#,
     );
     write(
-        &repo.path().join("reference/agent/baselines/current.bundle-size.ios.json"),
+        &repo
+            .path()
+            .join("reference/agent/baselines/current.bundle-size.ios.json"),
         r#"{
   "schema_version": "1.0.0",
   "platform": "ios",

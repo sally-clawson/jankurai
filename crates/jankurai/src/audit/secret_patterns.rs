@@ -117,7 +117,10 @@ mod tests {
     #[test]
     fn pattern_ids_have_stable_string_form() {
         // Spot-check that as_str is the documented stable form.
-        assert_eq!(SecretPatternId::AwsAccessKeyId.as_str(), "aws_access_key_id");
+        assert_eq!(
+            SecretPatternId::AwsAccessKeyId.as_str(),
+            "aws_access_key_id"
+        );
         assert_eq!(SecretPatternId::GitHubToken.as_str(), "github_token");
         assert_eq!(
             SecretPatternId::StripeOrOpenAiSecret.as_str(),
@@ -158,7 +161,15 @@ mod tests {
         let prefixes: Vec<&str> = HIGH_ENTROPY_PREFIXES.iter().map(|(p, _)| *p).collect();
         assert_eq!(
             prefixes,
-            vec!["AKIA", "ghp_", "xoxb-", "xoxa-", "xoxp-", "sk-", "-----BEGIN "]
+            vec![
+                "AKIA",
+                "ghp_",
+                "xoxb-",
+                "xoxa-",
+                "xoxp-",
+                "sk-",
+                "-----BEGIN "
+            ]
         );
     }
 }

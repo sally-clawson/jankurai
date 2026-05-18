@@ -326,10 +326,7 @@ mod bundled_profile_contract {
         for id in ["expo-ts", "rn-bare-ts"] {
             let manifest = resolve_profile(&repo, id).unwrap();
             assert!(
-                manifest
-                    .generated_paths
-                    .iter()
-                    .any(|p| p == expected),
+                manifest.generated_paths.iter().any(|p| p == expected),
                 "profile `{id}` must list `{expected}` in generatedPaths (R6-1 contract)"
             );
         }

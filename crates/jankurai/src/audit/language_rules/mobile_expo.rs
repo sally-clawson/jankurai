@@ -106,7 +106,10 @@ pub fn findings(ctx: &AuditContext) -> Vec<LanguageFinding> {
         }
 
         // expo.android.permissions[<idx>]
-        if let Some(perms) = expo.pointer("/android/permissions").and_then(|v| v.as_array()) {
+        if let Some(perms) = expo
+            .pointer("/android/permissions")
+            .and_then(|v| v.as_array())
+        {
             for (idx, perm) in perms.iter().enumerate() {
                 let Some(name) = perm.as_str() else { continue };
                 if permissions.has_expo_stanza(name) {
