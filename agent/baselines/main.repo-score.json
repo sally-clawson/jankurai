@@ -1,21 +1,21 @@
 {
-  "report_fingerprint": "sha256:a51b38eba9b4b887a9cb7f29d0badee236c2b666d00d280c39e79dbf0171e17b",
-  "input_fingerprint": "sha256:8cf76276fd8c51493a1f75334ba639394bae7599aceb9d52a87bd7aa9c26e18d",
-  "policy_fingerprint": "sha256:98c45a3be4deb016a53aa5ae20e7950f56e003744313211a4181eb28e80b54da",
+  "report_fingerprint": "sha256:0f055fca966d215a53dc21aa9e37ba62f440684db86034774316c022cdf7e63b",
+  "input_fingerprint": "sha256:28b478c1693f4bcef6cae99fe3a42a424943692c3a671cd88ffabcc2eaf831fb",
+  "policy_fingerprint": "sha256:5094e3fa14f3dbe2b2e427ed0e5565b16c65ffb57d5a47ca287384be354846c5",
   "manifest_fingerprints": {
-    "owner_map": "sha256:56bf15fd248da638c885ce36f88e3510c341b7d63816716e8f94ae78d508a09a",
-    "test_map": "sha256:8a251592587a68094d45af0e12f8b56311fd4e07fbfbeea130cce469f8ca2c26",
-    "generated_zones": "sha256:362e46400aaf3ed924edc3985f56f201859cbf214de4a5516da1112b16e2abe5",
+    "owner_map": "sha256:4af4ed7861cae9636e5e16ec601e736fa718e7c92c2ffb2e2b2c6777f4c32bdc",
+    "test_map": "sha256:f555822bb7a868f041eb6b173816155fdac53c114654137fd96ae1067435da88",
+    "generated_zones": "sha256:4debceb449b1839e319a752060d03a5f48133356fe696c7726ca3e2f92694554",
     "boundaries": "sha256:51292d205b2ab7672cda0da1f49ce3bf812dc66dde10b9cf707e32f913f4fb50",
-    "proof_lanes": "sha256:37e09976ff55cfd7b572b00610c389a9acebbb936b9f98a0bd601a61dc2f1dbe",
-    "standard_version": "sha256:d067dc83d5c698ad81c62d94b37ec5f3a2ab2afe73d893f2825497d726a67d7f"
+    "proof_lanes": "sha256:2d8ae5c5c9ae62d1fe6f65dbdf5436ae4b93661a7e776ace48acc0eb2b8ee23c",
+    "standard_version": "sha256:09826687e3b5f74728bf906b59fa7d927527d5d2e130c53669231585cac26a01"
   },
-  "dirty_worktree": true,
-  "generated_at": "1778617069",
+  "dirty_worktree": false,
+  "generated_at": "1779131119",
   "schema_url": "schemas/repo-score.schema.json",
   "standard": "jankurai",
-  "standard_version": "0.9.0",
-  "auditor_version": "1.3.0",
+  "standard_version": "0.10.0",
+  "auditor_version": "1.4.0",
   "schema_version": "1.10.0",
   "paper_edition": "2026.05-ed9",
   "target_stack_id": "rust-ts-vite-react-postgres-bounded-python",
@@ -25,9 +25,9 @@
   "conformance_decision": "pass",
   "conformance_blockers": [],
   "repo": ".",
-  "run_id": "1778617069",
-  "started_at": "1778617069",
-  "elapsed_ms": 39342,
+  "run_id": "1779131119",
+  "started_at": "1779131119",
+  "elapsed_ms": 15474,
   "scope": {
     "mode": "full",
     "paths": []
@@ -39,7 +39,7 @@
     "minimum_score": 85,
     "passed": true,
     "hard_findings": 0,
-    "soft_findings": 0,
+    "soft_findings": 1,
     "ratchet": {
       "baseline_score": 95,
       "allowed_drop": 0,
@@ -54,11 +54,11 @@
     }
   },
   "git": {
-    "head": "2e6ef3d",
+    "head": "73c8388",
     "base": null,
     "changed_files": 0,
     "mode": "full",
-    "dirty_worktree": true
+    "dirty_worktree": false
   },
   "policy": {
     "path": "./agent/audit-policy.toml",
@@ -72,8 +72,8 @@
       "low"
     ],
     "mode": "standard",
-    "standard_version": "0.9.0",
-    "auditor_version": "1.3.0",
+    "standard_version": "0.10.0",
+    "auditor_version": "1.4.0",
     "schema_version": "1.10.0",
     "paper_edition": "2026.05-ed9",
     "target_stack": "rust-ts-vite-react-postgres-bounded-python"
@@ -263,6 +263,10 @@
     {
       "id": "ci-local-parity",
       "max_score": 70
+    },
+    {
+      "id": "mobile-storage-key-sensitive",
+      "max_score": 70
     }
   ],
   "dimensions": [
@@ -320,13 +324,9 @@
         "web e2e lane present or no web surface",
         "rendered UX QA lane present or no web surface",
         "DOM geometry UX QA runtime found",
-        "Rust property/integration tests present or no Rust surface",
-        "proofbind artifact found: surfaces=244 missing=244 high_or_critical_missing=82 verdict=review"
+        "Rust property/integration tests present or no Rust surface"
       ],
-      "notes": [
-        "proofbind reports 244 unresolved obligation(s)",
-        "proofbind reports 82 missing high/critical semantic proof obligation(s)"
-      ]
+      "notes": []
     },
     {
       "name": "Security and supply-chain posture",
@@ -344,6 +344,7 @@
         "rust bad-behavior advisory signals: 87",
         "typescript bad-behavior advisory signals: 5",
         "ci bad-behavior advisory signals: 2",
+        "git bad-behavior advisory signals: 3",
         "gittools bad-behavior advisory signals: 2",
         "Rust and npm dependency audits are operational commands",
         "secret scanning command is operational",
@@ -359,11 +360,12 @@
       "evidence": [
         "largest authored code file: crates/tuiwright/src/render.rs (327 LOC)",
         "most code files stay under 300 LOC",
-        "copy-code advisory classes found: 106 (advisory only, no score impact)",
+        "copy-code advisory classes found: 113 (advisory only, no score impact)",
         "authored code stays below hard LOC limits with no shape markers",
         "rust bad-behavior advisory signals: 87",
         "typescript bad-behavior advisory signals: 5",
         "ci bad-behavior advisory signals: 2",
+        "git bad-behavior advisory signals: 3",
         "gittools bad-behavior advisory signals: 2",
         "no hard bad-behavior findings across detector-backed language families"
       ],
@@ -482,11 +484,11 @@
         "crates/jankurai/src/audit/analyzers/mod.rs"
       ],
       "artifact_backed_proof": [
+        ".claude/skills/epic-quality-pass/SKILL.md",
         "agent/JANKURAI_STANDARD.md",
+        "agent/allowlist-justifications.md",
         "agent/test-map.json",
-        "agent/ux-qa.toml",
-        "crates/jankurai/src/audit/analyzers/mod.rs",
-        "crates/jankurai/src/audit/analyzers/observability.rs"
+        "agent/ux-qa.toml"
       ],
       "design_tokens": [
         "crates/jankurai/src/audit/analyzers/mod.rs",
@@ -521,34 +523,6 @@
         "crates/jankurai/src/audit/analyzers/mod.rs",
         "crates/jankurai/src/audit/mod.rs"
       ]
-    },
-    "artifact": {
-      "path": "target/jankurai/ux-qa.json",
-      "report_count": 10,
-      "worst_decision": "pass",
-      "total_violations": 0,
-      "summary_errors": 0,
-      "summary_warnings": 0,
-      "reports_missing_required_states": 0,
-      "missing_state_names": [],
-      "artifact_counts_by_kind": {
-        "accessibility": 10,
-        "aria-snapshot": 10,
-        "screenshot": 10,
-        "visual-baseline": 10,
-        "visual-diff": 10
-      },
-      "reports_missing_required_artifacts": 0,
-      "missing_artifact_kinds": [],
-      "reports_missing_required_accessibility_artifact": 0,
-      "accessibility_violation_total": 0,
-      "accessibility_incomplete_total": 0,
-      "accessibility_pass_total": 220,
-      "artifact_fingerprint_count": 50,
-      "visual_baseline_missing": 0,
-      "visual_baseline_changed": 10,
-      "visual_baseline_review": 0,
-      "visual_baseline_block": 0
     }
   },
   "tool_adoption": {
@@ -1096,23 +1070,7 @@
       "cost-budget"
     ]
   },
-  "security_evidence": {
-    "artifact": {
-      "path": "target/jankurai/security/evidence.json",
-      "envelope_exit_code": 0,
-      "elapsed_ms": 127807,
-      "wrapper_strict": true,
-      "profile": "ci",
-      "commands_ran": 5,
-      "commands_skipped": 0,
-      "commands_failed": 0,
-      "required_commands_skipped": 0,
-      "required_commands_failed": 0,
-      "blocking_commands": [],
-      "generated_at": "1778611758",
-      "git_head": "2e6ef3def7644be684c4e7b581997dfd67e69103"
-    }
-  },
+  "security_evidence": {},
   "boundaries": {
     "artifact": {
       "path": "agent/boundaries.toml",
@@ -1130,9 +1088,9 @@
   "copy_code": {
     "schema_version": "1.1.0",
     "generated_by": "jankurai copy-code",
-    "generated_at": "2026-05-12T20:17:11.527087+00:00",
+    "generated_at": "2026-05-18T19:05:04.155652285+00:00",
     "repo": ".",
-    "auditor_version": "1.3.0",
+    "auditor_version": "1.4.0",
     "status": "review",
     "policy": {
       "active_source_only": true,
@@ -1168,20 +1126,20 @@
       ]
     },
     "summary": {
-      "files_scanned": 804,
-      "files_considered": 194,
-      "active_files": 194,
+      "files_scanned": 870,
+      "files_considered": 202,
+      "active_files": 202,
       "exact_file_classes": 0,
       "hard_classes": 0,
-      "warning_classes": 106,
+      "warning_classes": 113,
       "hard_instances": 0,
-      "warning_instances": 401,
-      "duplicate_lines": 258,
-      "duplicate_tokens": 700,
-      "duplicate_bytes": 7386,
-      "total_redundant_lines": 506,
-      "total_redundant_tokens": 1578,
-      "total_redundant_bytes": 14696
+      "warning_instances": 427,
+      "duplicate_lines": 226,
+      "duplicate_tokens": 688,
+      "duplicate_bytes": 6972,
+      "total_redundant_lines": 445,
+      "total_redundant_tokens": 1619,
+      "total_redundant_bytes": 14239
     },
     "classes": [
       {
@@ -1528,84 +1486,6 @@
         ]
       },
       {
-        "id": "copy-code-unit-rust-01bac17d1df6ddf2",
-        "kind": "exact_unit_same_name",
-        "severity": "warning",
-        "confidence": "high",
-        "language": "rust",
-        "unit_name": "now_string",
-        "duplicate_lines": 6,
-        "duplicate_tokens": 7,
-        "duplicate_bytes": 128,
-        "instance_count": 8,
-        "total_redundant_lines": 42,
-        "total_redundant_tokens": 49,
-        "total_redundant_bytes": 896,
-        "effective_severity": "warning",
-        "hard_fail": false,
-        "fingerprint": "517cca3780d1be65",
-        "reason": "same-name semantic unit copied across multiple files",
-        "recommended_action": "keep the named unit in one owner and call it from the other sites",
-        "instances": [
-          {
-            "path": "crates/jankurai/src/commands/bench.rs",
-            "language": "rust",
-            "start_line": 337,
-            "end_line": 343,
-            "unit_name": "now_string"
-          },
-          {
-            "path": "crates/jankurai/src/commands/cell.rs",
-            "language": "rust",
-            "start_line": 304,
-            "end_line": 310,
-            "unit_name": "now_string"
-          },
-          {
-            "path": "crates/jankurai/src/commands/certify.rs",
-            "language": "rust",
-            "start_line": 315,
-            "end_line": 321,
-            "unit_name": "now_string"
-          },
-          {
-            "path": "crates/jankurai/src/commands/exceptions.rs",
-            "language": "rust",
-            "start_line": 324,
-            "end_line": 330,
-            "unit_name": "now_string"
-          },
-          {
-            "path": "crates/jankurai/src/commands/govern.rs",
-            "language": "rust",
-            "start_line": 142,
-            "end_line": 148,
-            "unit_name": "now_string"
-          },
-          {
-            "path": "crates/jankurai/src/commands/migrate/mod.rs",
-            "language": "rust",
-            "start_line": 81,
-            "end_line": 87,
-            "unit_name": "now_string"
-          },
-          {
-            "path": "crates/jankurai/src/commands/optimize.rs",
-            "language": "rust",
-            "start_line": 614,
-            "end_line": 620,
-            "unit_name": "now_string"
-          },
-          {
-            "path": "crates/jankurai/src/commands/proof.rs",
-            "language": "rust",
-            "start_line": 1472,
-            "end_line": 1478,
-            "unit_name": "now_string"
-          }
-        ]
-      },
-      {
         "id": "copy-code-body-rust-31f07bc4929cc862",
         "kind": "exact_unit_different_name",
         "severity": "warning",
@@ -1614,13 +1494,13 @@
         "duplicate_lines": 1,
         "duplicate_tokens": 5,
         "duplicate_bytes": 29,
-        "instance_count": 35,
-        "total_redundant_lines": 34,
-        "total_redundant_tokens": 170,
-        "total_redundant_bytes": 986,
+        "instance_count": 39,
+        "total_redundant_lines": 38,
+        "total_redundant_tokens": 190,
+        "total_redundant_bytes": 1102,
         "effective_severity": "warning",
         "hard_fail": false,
-        "fingerprint": "4e81de9af7213129",
+        "fingerprint": "65ef02b0d26a7d44",
         "reason": "same body appears under different names across files",
         "recommended_action": "choose one owner for the shared body or intentionally differentiate the behavior",
         "instances": [
@@ -1716,10 +1596,38 @@
             "unit_name": "findings_for_file"
           },
           {
+            "path": "crates/jankurai/src/audit/language_rules/mobile_android.rs",
+            "language": "rust",
+            "start_line": 544,
+            "end_line": 545,
+            "unit_name": "scan_uses_permissions"
+          },
+          {
+            "path": "crates/jankurai/src/audit/language_rules/mobile_ios.rs",
+            "language": "rust",
+            "start_line": 463,
+            "end_line": 464,
+            "unit_name": "scan_info_plist_keys"
+          },
+          {
+            "path": "crates/jankurai/src/audit/language_rules/mobile_ios.rs",
+            "language": "rust",
+            "start_line": 524,
+            "end_line": 525,
+            "unit_name": "hlt046_findings"
+          },
+          {
+            "path": "crates/jankurai/src/audit/language_rules/mobile_rn.rs",
+            "language": "rust",
+            "start_line": 143,
+            "end_line": 144,
+            "unit_name": "findings"
+          },
+          {
             "path": "crates/jankurai/src/audit/language_rules/mod.rs",
             "language": "rust",
-            "start_line": 25,
-            "end_line": 26,
+            "start_line": 30,
+            "end_line": 31,
             "unit_name": "findings"
           },
           {
@@ -1844,79 +1752,30 @@
           {
             "path": "crates/jankurai/src/commands/context_pack.rs",
             "language": "rust",
-            "start_line": 881,
-            "end_line": 882,
+            "start_line": 882,
+            "end_line": 883,
             "unit_name": "prefixes_for_path"
           },
           {
             "path": "crates/jankurai/src/commands/context_pack.rs",
             "language": "rust",
-            "start_line": 891,
-            "end_line": 892,
+            "start_line": 892,
+            "end_line": 893,
             "unit_name": "infer_roots"
           },
           {
             "path": "crates/jankurai/src/commands/context_pack.rs",
             "language": "rust",
-            "start_line": 928,
-            "end_line": 929,
+            "start_line": 929,
+            "end_line": 930,
             "unit_name": "normalize_paths"
           },
           {
             "path": "crates/jankurai/src/commands/repair_plan.rs",
             "language": "rust",
-            "start_line": 324,
-            "end_line": 325,
+            "start_line": 325,
+            "end_line": 326,
             "unit_name": "repair_allowed_paths"
-          }
-        ]
-      },
-      {
-        "id": "copy-code-body-rust-07db720ef9538fef",
-        "kind": "exact_unit_different_name",
-        "severity": "warning",
-        "confidence": "medium",
-        "language": "rust",
-        "duplicate_lines": 6,
-        "duplicate_tokens": 8,
-        "duplicate_bytes": 123,
-        "instance_count": 4,
-        "total_redundant_lines": 18,
-        "total_redundant_tokens": 24,
-        "total_redundant_bytes": 369,
-        "effective_severity": "warning",
-        "hard_fail": false,
-        "fingerprint": "d7005c5d0fe9f830",
-        "reason": "same body appears under different names across files",
-        "recommended_action": "choose one owner for the shared body or intentionally differentiate the behavior",
-        "instances": [
-          {
-            "path": "crates/jankurai/src/commands/exceptions.rs",
-            "language": "rust",
-            "start_line": 316,
-            "end_line": 322,
-            "unit_name": "repo_relative_path"
-          },
-          {
-            "path": "crates/jankurai/src/commands/optimize.rs",
-            "language": "rust",
-            "start_line": 606,
-            "end_line": 612,
-            "unit_name": "repo_relative_path"
-          },
-          {
-            "path": "crates/jankurai/src/commands/repair_apply.rs",
-            "language": "rust",
-            "start_line": 507,
-            "end_line": 513,
-            "unit_name": "relative_repo_path"
-          },
-          {
-            "path": "crates/jankurai/src/commands/repair_real.rs",
-            "language": "rust",
-            "start_line": 402,
-            "end_line": 408,
-            "unit_name": "relative_repo_path"
           }
         ]
       },
@@ -1942,15 +1801,15 @@
           {
             "path": "crates/jankurai/src/audit/mod.rs",
             "language": "rust",
-            "start_line": 1763,
-            "end_line": 1776,
+            "start_line": 1801,
+            "end_line": 1814,
             "unit_name": "compare_manifest_fingerprint"
           },
           {
             "path": "crates/jankurai/src/commands/proof.rs",
             "language": "rust",
-            "start_line": 899,
-            "end_line": 912,
+            "start_line": 901,
+            "end_line": 914,
             "unit_name": "push_manifest_mismatch"
           }
         ]
@@ -1999,41 +1858,6 @@
         ]
       },
       {
-        "id": "copy-code-body-rust-a0458d4d7c6f449b",
-        "kind": "exact_unit_different_name",
-        "severity": "warning",
-        "confidence": "medium",
-        "language": "rust",
-        "duplicate_lines": 12,
-        "duplicate_tokens": 27,
-        "duplicate_bytes": 301,
-        "instance_count": 2,
-        "total_redundant_lines": 12,
-        "total_redundant_tokens": 27,
-        "total_redundant_bytes": 301,
-        "effective_severity": "warning",
-        "hard_fail": false,
-        "fingerprint": "21b29ead79af21af",
-        "reason": "same body appears under different names across files",
-        "recommended_action": "choose one owner for the shared body or intentionally differentiate the behavior",
-        "instances": [
-          {
-            "path": "crates/jankurai/src/render.rs",
-            "language": "rust",
-            "start_line": 7,
-            "end_line": 19,
-            "unit_name": "write_json"
-          },
-          {
-            "path": "crates/jankurai/src/render.rs",
-            "language": "rust",
-            "start_line": 21,
-            "end_line": 33,
-            "unit_name": "write_markdown"
-          }
-        ]
-      },
-      {
         "id": "copy-code-body-rust-4a2fe53a0072c263",
         "kind": "exact_unit_different_name",
         "severity": "warning",
@@ -2069,22 +1893,22 @@
           {
             "path": "crates/jankurai/src/audit/coverage.rs",
             "language": "rust",
-            "start_line": 1315,
-            "end_line": 1316,
+            "start_line": 1316,
+            "end_line": 1317,
             "unit_name": "render_coverage_markdown"
           },
           {
             "path": "crates/jankurai/src/commands/adopt.rs",
             "language": "rust",
-            "start_line": 305,
-            "end_line": 306,
+            "start_line": 298,
+            "end_line": 299,
             "unit_name": "render_markdown"
           },
           {
             "path": "crates/jankurai/src/commands/kickoff.rs",
             "language": "rust",
-            "start_line": 975,
-            "end_line": 976,
+            "start_line": 967,
+            "end_line": 968,
             "unit_name": "render_markdown"
           },
           {
@@ -2104,15 +1928,15 @@
           {
             "path": "crates/jankurai/src/commands/registry.rs",
             "language": "rust",
-            "start_line": 177,
-            "end_line": 178,
+            "start_line": 178,
+            "end_line": 179,
             "unit_name": "render_markdown"
           },
           {
             "path": "crates/jankurai/src/commands/repair_plan.rs",
             "language": "rust",
-            "start_line": 263,
-            "end_line": 264,
+            "start_line": 264,
+            "end_line": 265,
             "unit_name": "render_markdown"
           },
           {
@@ -2160,45 +1984,9 @@
           {
             "path": "crates/jankurai/src/commands/witness.rs",
             "language": "rust",
-            "start_line": 621,
-            "end_line": 631,
+            "start_line": 622,
+            "end_line": 632,
             "unit_name": "finding_map_from_value"
-          }
-        ]
-      },
-      {
-        "id": "copy-code-unit-rust-1c6260899efa1af7",
-        "kind": "exact_unit_same_name",
-        "severity": "warning",
-        "confidence": "high",
-        "language": "rust",
-        "unit_name": "finding",
-        "duplicate_lines": 10,
-        "duplicate_tokens": 22,
-        "duplicate_bytes": 232,
-        "instance_count": 2,
-        "total_redundant_lines": 10,
-        "total_redundant_tokens": 22,
-        "total_redundant_bytes": 232,
-        "effective_severity": "warning",
-        "hard_fail": false,
-        "fingerprint": "669551ab7e05f08f",
-        "reason": "same-name semantic unit copied across multiple files",
-        "recommended_action": "keep the named unit in one owner and call it from the other sites",
-        "instances": [
-          {
-            "path": "crates/jankurai/src/audit/language_rules/sql.rs",
-            "language": "rust",
-            "start_line": 280,
-            "end_line": 290,
-            "unit_name": "finding"
-          },
-          {
-            "path": "crates/jankurai/src/audit/language_rules/sql_migration.rs",
-            "language": "rust",
-            "start_line": 764,
-            "end_line": 774,
-            "unit_name": "finding"
           }
         ]
       },
@@ -2224,36 +2012,36 @@
           {
             "path": "crates/jankurai/src/audit/helpers.rs",
             "language": "rust",
-            "start_line": 485,
-            "end_line": 486,
+            "start_line": 495,
+            "end_line": 496,
             "unit_name": "tool_vibe_coverage_applicable"
           },
           {
             "path": "crates/jankurai/src/audit/helpers.rs",
             "language": "rust",
-            "start_line": 491,
-            "end_line": 492,
+            "start_line": 501,
+            "end_line": 502,
             "unit_name": "tool_coverage_evidence_applicable"
           },
           {
             "path": "crates/jankurai/src/audit/helpers.rs",
             "language": "rust",
-            "start_line": 649,
-            "end_line": 650,
+            "start_line": 659,
+            "end_line": 660,
             "unit_name": "has_rust_surface"
           },
           {
             "path": "crates/jankurai/src/audit/helpers.rs",
             "language": "rust",
-            "start_line": 840,
-            "end_line": 841,
+            "start_line": 850,
+            "end_line": 851,
             "unit_name": "product_files"
           },
           {
             "path": "crates/jankurai/src/audit/helpers.rs",
             "language": "rust",
-            "start_line": 906,
-            "end_line": 907,
+            "start_line": 916,
+            "end_line": 917,
             "unit_name": "bad_python_path_hits"
           },
           {
@@ -2301,49 +2089,6 @@
         ]
       },
       {
-        "id": "copy-code-unit-rust-b2b4a7c217d876a8",
-        "kind": "exact_unit_same_name",
-        "severity": "warning",
-        "confidence": "high",
-        "language": "rust",
-        "unit_name": "join_or_none",
-        "duplicate_lines": 5,
-        "duplicate_tokens": 8,
-        "duplicate_bytes": 98,
-        "instance_count": 3,
-        "total_redundant_lines": 10,
-        "total_redundant_tokens": 16,
-        "total_redundant_bytes": 196,
-        "effective_severity": "warning",
-        "hard_fail": false,
-        "fingerprint": "57dffad4740b0dbf",
-        "reason": "same-name semantic unit copied across multiple files",
-        "recommended_action": "keep the named unit in one owner and call it from the other sites",
-        "instances": [
-          {
-            "path": "crates/jankurai/src/commands/context_pack.rs",
-            "language": "rust",
-            "start_line": 937,
-            "end_line": 942,
-            "unit_name": "join_or_none"
-          },
-          {
-            "path": "crates/jankurai/src/commands/registry.rs",
-            "language": "rust",
-            "start_line": 234,
-            "end_line": 239,
-            "unit_name": "join_or_none"
-          },
-          {
-            "path": "crates/jankurai/src/commands/repair_plan.rs",
-            "language": "rust",
-            "start_line": 451,
-            "end_line": 456,
-            "unit_name": "join_or_none"
-          }
-        ]
-      },
-      {
         "id": "copy-code-body-rust-9a712a73c08d91db",
         "kind": "exact_unit_different_name",
         "severity": "warning",
@@ -2365,8 +2110,8 @@
           {
             "path": "crates/jankurai/src/commands/proof.rs",
             "language": "rust",
-            "start_line": 1413,
-            "end_line": 1418,
+            "start_line": 1415,
+            "end_line": 1420,
             "unit_name": "display_relative"
           },
           {
@@ -2407,15 +2152,15 @@
           {
             "path": "crates/jankurai/src/commands/repair_apply.rs",
             "language": "rust",
-            "start_line": 480,
-            "end_line": 483,
+            "start_line": 481,
+            "end_line": 484,
             "unit_name": "matches_prefix"
           },
           {
             "path": "crates/jankurai/src/commands/repair_apply.rs",
             "language": "rust",
-            "start_line": 485,
-            "end_line": 488,
+            "start_line": 486,
+            "end_line": 489,
             "unit_name": "path_matches"
           },
           {
@@ -2526,6 +2271,132 @@
         ]
       },
       {
+        "id": "copy-code-body-rust-d7edce065f53d247",
+        "kind": "exact_unit_different_name",
+        "severity": "warning",
+        "confidence": "medium",
+        "language": "rust",
+        "duplicate_lines": 1,
+        "duplicate_tokens": 6,
+        "duplicate_bytes": 57,
+        "instance_count": 9,
+        "total_redundant_lines": 8,
+        "total_redundant_tokens": 48,
+        "total_redundant_bytes": 456,
+        "effective_severity": "warning",
+        "hard_fail": false,
+        "fingerprint": "86d97c5e71efdc18",
+        "reason": "same body appears under different names across files",
+        "recommended_action": "choose one owner for the shared body or intentionally differentiate the behavior",
+        "instances": [
+          {
+            "path": "crates/jankurai/src/audit/language_rules/mobile_android.rs",
+            "language": "rust",
+            "start_line": 125,
+            "end_line": 126,
+            "unit_name": "findings"
+          },
+          {
+            "path": "crates/jankurai/src/audit/language_rules/mobile_android.rs",
+            "language": "rust",
+            "start_line": 234,
+            "end_line": 235,
+            "unit_name": "findings_hlt050"
+          },
+          {
+            "path": "crates/jankurai/src/audit/language_rules/mobile_common.rs",
+            "language": "rust",
+            "start_line": 464,
+            "end_line": 465,
+            "unit_name": "findings"
+          },
+          {
+            "path": "crates/jankurai/src/audit/language_rules/mobile_common.rs",
+            "language": "rust",
+            "start_line": 1096,
+            "end_line": 1097,
+            "unit_name": "permission_governance_findings"
+          },
+          {
+            "path": "crates/jankurai/src/audit/language_rules/mobile_common.rs",
+            "language": "rust",
+            "start_line": 1914,
+            "end_line": 1915,
+            "unit_name": "storage_findings"
+          },
+          {
+            "path": "crates/jankurai/src/audit/language_rules/mobile_expo.rs",
+            "language": "rust",
+            "start_line": 71,
+            "end_line": 72,
+            "unit_name": "findings"
+          },
+          {
+            "path": "crates/jankurai/src/audit/language_rules/mobile_ios.rs",
+            "language": "rust",
+            "start_line": 172,
+            "end_line": 173,
+            "unit_name": "findings"
+          },
+          {
+            "path": "crates/jankurai/src/audit/language_rules/mobile_ios.rs",
+            "language": "rust",
+            "start_line": 275,
+            "end_line": 276,
+            "unit_name": "findings_hlt050"
+          },
+          {
+            "path": "crates/jankurai/src/audit/language_rules/mobile_rn.rs",
+            "language": "rust",
+            "start_line": 256,
+            "end_line": 257,
+            "unit_name": "findings_hlt051"
+          }
+        ]
+      },
+      {
+        "id": "copy-code-body-rust-278727a0d0b7932a",
+        "kind": "exact_unit_different_name",
+        "severity": "warning",
+        "confidence": "medium",
+        "language": "rust",
+        "duplicate_lines": 4,
+        "duplicate_tokens": 15,
+        "duplicate_bytes": 141,
+        "instance_count": 3,
+        "total_redundant_lines": 8,
+        "total_redundant_tokens": 30,
+        "total_redundant_bytes": 282,
+        "effective_severity": "warning",
+        "hard_fail": false,
+        "fingerprint": "886c77a58c1ceae1",
+        "reason": "same body appears under different names across files",
+        "recommended_action": "choose one owner for the shared body or intentionally differentiate the behavior",
+        "instances": [
+          {
+            "path": "crates/jankurai/src/audit/scan.rs",
+            "language": "rust",
+            "start_line": 1443,
+            "end_line": 1447,
+            "unit_name": "repo_score_json_has_generated_identity"
+          },
+          {
+            "path": "crates/jankurai/src/audit/scan.rs",
+            "language": "rust",
+            "start_line": 1468,
+            "end_line": 1472,
+            "unit_name": "package_lock_json_has_native_shape"
+          },
+          {
+            "path": "crates/jankurai/src/audit/scan.rs",
+            "language": "rust",
+            "start_line": 1485,
+            "end_line": 1489,
+            "unit_name": "bundle_size_baseline_has_native_shape"
+          }
+        ]
+      },
+      {
         "id": "copy-code-unit-rust-aab0a12339923e9b",
         "kind": "exact_unit_same_name",
         "severity": "warning",
@@ -2555,8 +2426,8 @@
           {
             "path": "crates/jankurai/src/commands/witness.rs",
             "language": "rust",
-            "start_line": 746,
-            "end_line": 754,
+            "start_line": 747,
+            "end_line": 755,
             "unit_name": "string_set"
           }
         ]
@@ -2767,8 +2638,8 @@
           {
             "path": "crates/jankurai/src/commands/repair_apply.rs",
             "language": "rust",
-            "start_line": 471,
-            "end_line": 478,
+            "start_line": 472,
+            "end_line": 479,
             "unit_name": "is_repo_forbidden_path"
           },
           {
@@ -2810,8 +2681,8 @@
           {
             "path": "crates/jankurai/src/commands/optimize.rs",
             "language": "rust",
-            "start_line": 485,
-            "end_line": 492,
+            "start_line": 486,
+            "end_line": 493,
             "unit_name": "should_skip_path"
           }
         ]
@@ -2887,78 +2758,6 @@
         ]
       },
       {
-        "id": "copy-code-unit-rust-e487f2fb8c084da5",
-        "kind": "exact_unit_same_name",
-        "severity": "warning",
-        "confidence": "high",
-        "language": "rust",
-        "unit_name": "repo_relative_path",
-        "duplicate_lines": 6,
-        "duplicate_tokens": 8,
-        "duplicate_bytes": 123,
-        "instance_count": 2,
-        "total_redundant_lines": 6,
-        "total_redundant_tokens": 8,
-        "total_redundant_bytes": 123,
-        "effective_severity": "warning",
-        "hard_fail": false,
-        "fingerprint": "a4eb51c8fe72853c",
-        "reason": "same-name semantic unit copied across multiple files",
-        "recommended_action": "keep the named unit in one owner and call it from the other sites",
-        "instances": [
-          {
-            "path": "crates/jankurai/src/commands/exceptions.rs",
-            "language": "rust",
-            "start_line": 316,
-            "end_line": 322,
-            "unit_name": "repo_relative_path"
-          },
-          {
-            "path": "crates/jankurai/src/commands/optimize.rs",
-            "language": "rust",
-            "start_line": 606,
-            "end_line": 612,
-            "unit_name": "repo_relative_path"
-          }
-        ]
-      },
-      {
-        "id": "copy-code-unit-rust-f9f0bb32e9e8a99c",
-        "kind": "exact_unit_same_name",
-        "severity": "warning",
-        "confidence": "high",
-        "language": "rust",
-        "unit_name": "relative_repo_path",
-        "duplicate_lines": 6,
-        "duplicate_tokens": 8,
-        "duplicate_bytes": 123,
-        "instance_count": 2,
-        "total_redundant_lines": 6,
-        "total_redundant_tokens": 8,
-        "total_redundant_bytes": 123,
-        "effective_severity": "warning",
-        "hard_fail": false,
-        "fingerprint": "864e55bdac16e028",
-        "reason": "same-name semantic unit copied across multiple files",
-        "recommended_action": "keep the named unit in one owner and call it from the other sites",
-        "instances": [
-          {
-            "path": "crates/jankurai/src/commands/repair_apply.rs",
-            "language": "rust",
-            "start_line": 507,
-            "end_line": 513,
-            "unit_name": "relative_repo_path"
-          },
-          {
-            "path": "crates/jankurai/src/commands/repair_real.rs",
-            "language": "rust",
-            "start_line": 402,
-            "end_line": 408,
-            "unit_name": "relative_repo_path"
-          }
-        ]
-      },
-      {
         "id": "copy-code-body-rust-f4834069c044042b",
         "kind": "exact_unit_different_name",
         "severity": "warning",
@@ -3022,6 +2821,133 @@
         ]
       },
       {
+        "id": "copy-code-unit-rust-aa7e8ea838c86b85",
+        "kind": "exact_unit_same_name",
+        "severity": "warning",
+        "confidence": "high",
+        "language": "rust",
+        "unit_name": "findings",
+        "duplicate_lines": 1,
+        "duplicate_tokens": 5,
+        "duplicate_bytes": 29,
+        "instance_count": 6,
+        "total_redundant_lines": 5,
+        "total_redundant_tokens": 25,
+        "total_redundant_bytes": 145,
+        "effective_severity": "warning",
+        "hard_fail": false,
+        "fingerprint": "da693bf136d4aff8",
+        "reason": "same-name semantic unit copied across multiple files",
+        "recommended_action": "keep the named unit in one owner and call it from the other sites",
+        "instances": [
+          {
+            "path": "crates/jankurai/src/audit/language_rules/ci.rs",
+            "language": "rust",
+            "start_line": 124,
+            "end_line": 125,
+            "unit_name": "findings"
+          },
+          {
+            "path": "crates/jankurai/src/audit/language_rules/git.rs",
+            "language": "rust",
+            "start_line": 172,
+            "end_line": 173,
+            "unit_name": "findings"
+          },
+          {
+            "path": "crates/jankurai/src/audit/language_rules/gittools.rs",
+            "language": "rust",
+            "start_line": 116,
+            "end_line": 117,
+            "unit_name": "findings"
+          },
+          {
+            "path": "crates/jankurai/src/audit/language_rules/mobile_rn.rs",
+            "language": "rust",
+            "start_line": 143,
+            "end_line": 144,
+            "unit_name": "findings"
+          },
+          {
+            "path": "crates/jankurai/src/audit/language_rules/mod.rs",
+            "language": "rust",
+            "start_line": 30,
+            "end_line": 31,
+            "unit_name": "findings"
+          },
+          {
+            "path": "crates/jankurai/src/audit/language_rules/release.rs",
+            "language": "rust",
+            "start_line": 143,
+            "end_line": 144,
+            "unit_name": "findings"
+          }
+        ]
+      },
+      {
+        "id": "copy-code-body-rust-f20bcac0bfb27378",
+        "kind": "exact_unit_different_name",
+        "severity": "warning",
+        "confidence": "medium",
+        "language": "rust",
+        "duplicate_lines": 1,
+        "duplicate_tokens": 4,
+        "duplicate_bytes": 49,
+        "instance_count": 6,
+        "total_redundant_lines": 5,
+        "total_redundant_tokens": 20,
+        "total_redundant_bytes": 245,
+        "effective_severity": "warning",
+        "hard_fail": false,
+        "fingerprint": "8453323176af1ea5",
+        "reason": "same body appears under different names across files",
+        "recommended_action": "choose one owner for the shared body or intentionally differentiate the behavior",
+        "instances": [
+          {
+            "path": "crates/jankurai/src/audit/language_rules/mobile_android.rs",
+            "language": "rust",
+            "start_line": 422,
+            "end_line": 423,
+            "unit_name": "is_assetlinks_json_path"
+          },
+          {
+            "path": "crates/jankurai/src/audit/language_rules/mobile_android.rs",
+            "language": "rust",
+            "start_line": 520,
+            "end_line": 521,
+            "unit_name": "is_android_manifest_path"
+          },
+          {
+            "path": "crates/jankurai/src/audit/language_rules/mobile_expo.rs",
+            "language": "rust",
+            "start_line": 176,
+            "end_line": 177,
+            "unit_name": "is_expo_app_json_path"
+          },
+          {
+            "path": "crates/jankurai/src/audit/language_rules/mobile_ios.rs",
+            "language": "rust",
+            "start_line": 395,
+            "end_line": 396,
+            "unit_name": "is_apple_app_site_association_path"
+          },
+          {
+            "path": "crates/jankurai/src/audit/language_rules/mobile_ios.rs",
+            "language": "rust",
+            "start_line": 422,
+            "end_line": 423,
+            "unit_name": "is_info_plist_path"
+          },
+          {
+            "path": "crates/jankurai/src/audit/language_rules/mobile_rn.rs",
+            "language": "rust",
+            "start_line": 434,
+            "end_line": 435,
+            "unit_name": "is_rn_source_path"
+          }
+        ]
+      },
+      {
         "id": "copy-code-unit-rust-44c258f785e3c41e",
         "kind": "exact_unit_same_name",
         "severity": "warning",
@@ -3058,6 +2984,69 @@
         ]
       },
       {
+        "id": "copy-code-body-rust-4a5573d227df60fc",
+        "kind": "exact_unit_different_name",
+        "severity": "warning",
+        "confidence": "medium",
+        "language": "rust",
+        "duplicate_lines": 1,
+        "duplicate_tokens": 1,
+        "duplicate_bytes": 13,
+        "instance_count": 6,
+        "total_redundant_lines": 5,
+        "total_redundant_tokens": 5,
+        "total_redundant_bytes": 65,
+        "effective_severity": "warning",
+        "hard_fail": false,
+        "fingerprint": "083b2d96b7db3679",
+        "reason": "same body appears under different names across files",
+        "recommended_action": "choose one owner for the shared body or intentionally differentiate the behavior",
+        "instances": [
+          {
+            "path": "crates/jankurai/src/audit/language_rules/gittools.rs",
+            "language": "rust",
+            "start_line": 158,
+            "end_line": 159,
+            "unit_name": "is_hook_manager_config"
+          },
+          {
+            "path": "crates/jankurai/src/audit/language_rules/mobile_expo.rs",
+            "language": "rust",
+            "start_line": 205,
+            "end_line": 206,
+            "unit_name": "is_permission_implying_plugin"
+          },
+          {
+            "path": "crates/jankurai/src/audit/language_rules/sql_migration.rs",
+            "language": "rust",
+            "start_line": 643,
+            "end_line": 644,
+            "unit_name": "is_transaction_begin"
+          },
+          {
+            "path": "crates/jankurai/src/commands/doctor.rs",
+            "language": "rust",
+            "start_line": 644,
+            "end_line": 645,
+            "unit_name": "is_prose_file"
+          },
+          {
+            "path": "crates/jankurai/src/commands/migrate/slice_risk.rs",
+            "language": "rust",
+            "start_line": 643,
+            "end_line": 644,
+            "unit_name": "is_candidate_source"
+          },
+          {
+            "path": "crates/jankurai/src/init/adapters.rs",
+            "language": "rust",
+            "start_line": 70,
+            "end_line": 71,
+            "unit_name": "is_skill_path"
+          }
+        ]
+      },
+      {
         "id": "copy-code-body-rust-66b9d52f4aeced1e",
         "kind": "exact_unit_different_name",
         "severity": "warning",
@@ -3079,36 +3068,36 @@
           {
             "path": "crates/jankurai/src/audit/coverage.rs",
             "language": "rust",
-            "start_line": 502,
-            "end_line": 503,
+            "start_line": 503,
+            "end_line": 504,
             "unit_name": "parse_lcov"
           },
           {
             "path": "crates/jankurai/src/audit/coverage.rs",
             "language": "rust",
-            "start_line": 578,
-            "end_line": 579,
+            "start_line": 579,
+            "end_line": 580,
             "unit_name": "parse_cargo_mutants_json"
           },
           {
             "path": "crates/jankurai/src/audit/coverage.rs",
             "language": "rust",
-            "start_line": 586,
-            "end_line": 587,
+            "start_line": 587,
+            "end_line": 588,
             "unit_name": "parse_stryker_json"
           },
           {
             "path": "crates/jankurai/src/audit/coverage.rs",
             "language": "rust",
-            "start_line": 607,
-            "end_line": 608,
+            "start_line": 608,
+            "end_line": 609,
             "unit_name": "parse_trivy_json"
           },
           {
             "path": "crates/jankurai/src/audit/coverage.rs",
             "language": "rust",
-            "start_line": 665,
-            "end_line": 666,
+            "start_line": 666,
+            "end_line": 667,
             "unit_name": "parse_hadolint_json"
           }
         ]
@@ -3167,98 +3156,6 @@
             "start_line": 123,
             "end_line": 124,
             "unit_name": "hard_findings"
-          }
-        ]
-      },
-      {
-        "id": "copy-code-unit-rust-aa7e8ea838c86b85",
-        "kind": "exact_unit_same_name",
-        "severity": "warning",
-        "confidence": "high",
-        "language": "rust",
-        "unit_name": "findings",
-        "duplicate_lines": 1,
-        "duplicate_tokens": 5,
-        "duplicate_bytes": 29,
-        "instance_count": 5,
-        "total_redundant_lines": 4,
-        "total_redundant_tokens": 20,
-        "total_redundant_bytes": 116,
-        "effective_severity": "warning",
-        "hard_fail": false,
-        "fingerprint": "21570ddbc2358f96",
-        "reason": "same-name semantic unit copied across multiple files",
-        "recommended_action": "keep the named unit in one owner and call it from the other sites",
-        "instances": [
-          {
-            "path": "crates/jankurai/src/audit/language_rules/ci.rs",
-            "language": "rust",
-            "start_line": 124,
-            "end_line": 125,
-            "unit_name": "findings"
-          },
-          {
-            "path": "crates/jankurai/src/audit/language_rules/git.rs",
-            "language": "rust",
-            "start_line": 172,
-            "end_line": 173,
-            "unit_name": "findings"
-          },
-          {
-            "path": "crates/jankurai/src/audit/language_rules/gittools.rs",
-            "language": "rust",
-            "start_line": 116,
-            "end_line": 117,
-            "unit_name": "findings"
-          },
-          {
-            "path": "crates/jankurai/src/audit/language_rules/mod.rs",
-            "language": "rust",
-            "start_line": 25,
-            "end_line": 26,
-            "unit_name": "findings"
-          },
-          {
-            "path": "crates/jankurai/src/audit/language_rules/release.rs",
-            "language": "rust",
-            "start_line": 143,
-            "end_line": 144,
-            "unit_name": "findings"
-          }
-        ]
-      },
-      {
-        "id": "copy-code-body-rust-278727a0d0b7932a",
-        "kind": "exact_unit_different_name",
-        "severity": "warning",
-        "confidence": "medium",
-        "language": "rust",
-        "duplicate_lines": 4,
-        "duplicate_tokens": 15,
-        "duplicate_bytes": 141,
-        "instance_count": 2,
-        "total_redundant_lines": 4,
-        "total_redundant_tokens": 15,
-        "total_redundant_bytes": 141,
-        "effective_severity": "warning",
-        "hard_fail": false,
-        "fingerprint": "441ee0b367554509",
-        "reason": "same body appears under different names across files",
-        "recommended_action": "choose one owner for the shared body or intentionally differentiate the behavior",
-        "instances": [
-          {
-            "path": "crates/jankurai/src/audit/scan.rs",
-            "language": "rust",
-            "start_line": 1443,
-            "end_line": 1447,
-            "unit_name": "repo_score_json_has_generated_identity"
-          },
-          {
-            "path": "crates/jankurai/src/audit/scan.rs",
-            "language": "rust",
-            "start_line": 1468,
-            "end_line": 1472,
-            "unit_name": "package_lock_json_has_native_shape"
           }
         ]
       },
@@ -3369,66 +3266,65 @@
           {
             "path": "crates/jankurai/src/audit/copy_code.rs",
             "language": "rust",
-            "start_line": 726,
-            "end_line": 730,
+            "start_line": 729,
+            "end_line": 733,
             "unit_name": "build_token_block_classes"
           }
         ]
       },
       {
-        "id": "copy-code-unit-rust-d23f6cb434e6c8d6",
-        "kind": "exact_unit_same_name",
+        "id": "copy-code-body-rust-46a64371648c3f2a",
+        "kind": "exact_unit_different_name",
         "severity": "warning",
-        "confidence": "high",
+        "confidence": "medium",
         "language": "rust",
-        "unit_name": "now_string",
         "duplicate_lines": 1,
         "duplicate_tokens": 2,
-        "duplicate_bytes": 21,
+        "duplicate_bytes": 20,
         "instance_count": 5,
         "total_redundant_lines": 4,
         "total_redundant_tokens": 8,
-        "total_redundant_bytes": 84,
+        "total_redundant_bytes": 80,
         "effective_severity": "warning",
         "hard_fail": false,
-        "fingerprint": "6a22b74b0f1dfa2f",
-        "reason": "same-name semantic unit copied across multiple files",
-        "recommended_action": "keep the named unit in one owner and call it from the other sites",
+        "fingerprint": "1d715f18b9398489",
+        "reason": "same body appears under different names across files",
+        "recommended_action": "choose one owner for the shared body or intentionally differentiate the behavior",
         "instances": [
           {
-            "path": "crates/jankurai/src/commands/adopt.rs",
+            "path": "crates/jankurai/src/audit/copy_code.rs",
             "language": "rust",
-            "start_line": 298,
-            "end_line": 299,
-            "unit_name": "now_string"
+            "start_line": 1350,
+            "end_line": 1351,
+            "unit_name": "severity_rank"
           },
           {
-            "path": "crates/jankurai/src/commands/kickoff.rs",
+            "path": "crates/jankurai/src/audit/coverage.rs",
             "language": "rust",
-            "start_line": 941,
-            "end_line": 942,
-            "unit_name": "now_string"
+            "start_line": 1590,
+            "end_line": 1591,
+            "unit_name": "severity_rank"
           },
           {
-            "path": "crates/jankurai/src/commands/publish.rs",
+            "path": "crates/jankurai/src/audit/finding_builder.rs",
             "language": "rust",
-            "start_line": 714,
-            "end_line": 715,
-            "unit_name": "now_string"
+            "start_line": 443,
+            "end_line": 444,
+            "unit_name": "hardness_for_severity"
           },
           {
-            "path": "crates/jankurai/src/commands/registry.rs",
+            "path": "crates/jankurai/src/audit/finding_builder.rs",
             "language": "rust",
-            "start_line": 242,
-            "end_line": 243,
-            "unit_name": "now_string"
+            "start_line": 450,
+            "end_line": 451,
+            "unit_name": "confidence_for_severity"
           },
           {
-            "path": "crates/jankurai/src/commands/repair_plan.rs",
+            "path": "crates/jankurai/src/audit/finding_builder.rs",
             "language": "rust",
-            "start_line": 488,
-            "end_line": 489,
-            "unit_name": "now_string"
+            "start_line": 461,
+            "end_line": 462,
+            "unit_name": "coverage_confidence_for_severity"
           }
         ]
       },
@@ -3498,8 +3394,8 @@
           {
             "path": "crates/jankurai/src/commands/repair_apply.rs",
             "language": "rust",
-            "start_line": 465,
-            "end_line": 469,
+            "start_line": 466,
+            "end_line": 470,
             "unit_name": "path_forbidden"
           },
           {
@@ -3534,8 +3430,8 @@
           {
             "path": "crates/jankurai/src/commands/repair_apply.rs",
             "language": "rust",
-            "start_line": 459,
-            "end_line": 463,
+            "start_line": 460,
+            "end_line": 464,
             "unit_name": "path_allowed"
           },
           {
@@ -3641,62 +3537,6 @@
         ]
       },
       {
-        "id": "copy-code-body-rust-4a5573d227df60fc",
-        "kind": "exact_unit_different_name",
-        "severity": "warning",
-        "confidence": "medium",
-        "language": "rust",
-        "duplicate_lines": 1,
-        "duplicate_tokens": 1,
-        "duplicate_bytes": 13,
-        "instance_count": 5,
-        "total_redundant_lines": 4,
-        "total_redundant_tokens": 4,
-        "total_redundant_bytes": 52,
-        "effective_severity": "warning",
-        "hard_fail": false,
-        "fingerprint": "ac0526bd17980051",
-        "reason": "same body appears under different names across files",
-        "recommended_action": "choose one owner for the shared body or intentionally differentiate the behavior",
-        "instances": [
-          {
-            "path": "crates/jankurai/src/audit/language_rules/gittools.rs",
-            "language": "rust",
-            "start_line": 158,
-            "end_line": 159,
-            "unit_name": "is_hook_manager_config"
-          },
-          {
-            "path": "crates/jankurai/src/audit/language_rules/sql_migration.rs",
-            "language": "rust",
-            "start_line": 643,
-            "end_line": 644,
-            "unit_name": "is_transaction_begin"
-          },
-          {
-            "path": "crates/jankurai/src/commands/doctor.rs",
-            "language": "rust",
-            "start_line": 644,
-            "end_line": 645,
-            "unit_name": "is_prose_file"
-          },
-          {
-            "path": "crates/jankurai/src/commands/migrate/slice_risk.rs",
-            "language": "rust",
-            "start_line": 643,
-            "end_line": 644,
-            "unit_name": "is_candidate_source"
-          },
-          {
-            "path": "crates/jankurai/src/init/adapters.rs",
-            "language": "rust",
-            "start_line": 70,
-            "end_line": 71,
-            "unit_name": "is_skill_path"
-          }
-        ]
-      },
-      {
         "id": "copy-code-body-rust-ab80b0029566ed53",
         "kind": "exact_unit_different_name",
         "severity": "warning",
@@ -3725,8 +3565,8 @@
           {
             "path": "crates/jankurai/src/commands/kickoff.rs",
             "language": "rust",
-            "start_line": 960,
-            "end_line": 961,
+            "start_line": 952,
+            "end_line": 953,
             "unit_name": "slugify"
           },
           {
@@ -3739,8 +3579,8 @@
           {
             "path": "crates/jankurai/src/commands/repair_plan.rs",
             "language": "rust",
-            "start_line": 464,
-            "end_line": 465,
+            "start_line": 457,
+            "end_line": 458,
             "unit_name": "str_field"
           },
           {
@@ -3936,9 +3776,59 @@
           {
             "path": "crates/jankurai/src/commands/witness.rs",
             "language": "rust",
-            "start_line": 741,
-            "end_line": 744,
+            "start_line": 742,
+            "end_line": 745,
             "unit_name": "load_json"
+          }
+        ]
+      },
+      {
+        "id": "copy-code-unit-rust-e526ca85a2fb1056",
+        "kind": "exact_unit_same_name",
+        "severity": "warning",
+        "confidence": "high",
+        "language": "rust",
+        "unit_name": "findings",
+        "duplicate_lines": 1,
+        "duplicate_tokens": 6,
+        "duplicate_bytes": 57,
+        "instance_count": 4,
+        "total_redundant_lines": 3,
+        "total_redundant_tokens": 18,
+        "total_redundant_bytes": 171,
+        "effective_severity": "warning",
+        "hard_fail": false,
+        "fingerprint": "03eb109ca3fb3510",
+        "reason": "same-name semantic unit copied across multiple files",
+        "recommended_action": "keep the named unit in one owner and call it from the other sites",
+        "instances": [
+          {
+            "path": "crates/jankurai/src/audit/language_rules/mobile_android.rs",
+            "language": "rust",
+            "start_line": 125,
+            "end_line": 126,
+            "unit_name": "findings"
+          },
+          {
+            "path": "crates/jankurai/src/audit/language_rules/mobile_common.rs",
+            "language": "rust",
+            "start_line": 464,
+            "end_line": 465,
+            "unit_name": "findings"
+          },
+          {
+            "path": "crates/jankurai/src/audit/language_rules/mobile_expo.rs",
+            "language": "rust",
+            "start_line": 71,
+            "end_line": 72,
+            "unit_name": "findings"
+          },
+          {
+            "path": "crates/jankurai/src/audit/language_rules/mobile_ios.rs",
+            "language": "rust",
+            "start_line": 172,
+            "end_line": 173,
+            "unit_name": "findings"
           }
         ]
       },
@@ -4063,22 +3953,22 @@
           {
             "path": "crates/jankurai/src/audit/helpers.rs",
             "language": "rust",
-            "start_line": 422,
-            "end_line": 423,
+            "start_line": 432,
+            "end_line": 433,
             "unit_name": "github_workflow_text"
           },
           {
             "path": "crates/jankurai/src/audit/helpers.rs",
             "language": "rust",
-            "start_line": 759,
-            "end_line": 760,
+            "start_line": 769,
+            "end_line": 770,
             "unit_name": "observability_docs_text"
           },
           {
             "path": "crates/jankurai/src/audit/helpers.rs",
             "language": "rust",
-            "start_line": 777,
-            "end_line": 778,
+            "start_line": 787,
+            "end_line": 788,
             "unit_name": "db_policy_text"
           },
           {
@@ -4139,13 +4029,209 @@
             "unit_name": "findings_for_file"
           }
         ]
+      },
+      {
+        "id": "copy-code-body-rust-8c2a4079e0e6792c",
+        "kind": "exact_unit_different_name",
+        "severity": "warning",
+        "confidence": "medium",
+        "language": "rust",
+        "duplicate_lines": 1,
+        "duplicate_tokens": 4,
+        "duplicate_bytes": 58,
+        "instance_count": 4,
+        "total_redundant_lines": 3,
+        "total_redundant_tokens": 12,
+        "total_redundant_bytes": 174,
+        "effective_severity": "warning",
+        "hard_fail": false,
+        "fingerprint": "1c82005e62014606",
+        "reason": "same body appears under different names across files",
+        "recommended_action": "choose one owner for the shared body or intentionally differentiate the behavior",
+        "instances": [
+          {
+            "path": "crates/jankurai/src/audit/language_rules/ci.rs",
+            "language": "rust",
+            "start_line": 163,
+            "end_line": 164,
+            "unit_name": "is_ci_file"
+          },
+          {
+            "path": "crates/jankurai/src/audit/language_rules/git.rs",
+            "language": "rust",
+            "start_line": 217,
+            "end_line": 218,
+            "unit_name": "is_git_file"
+          },
+          {
+            "path": "crates/jankurai/src/audit/language_rules/gittools.rs",
+            "language": "rust",
+            "start_line": 141,
+            "end_line": 142,
+            "unit_name": "is_gittools_file"
+          },
+          {
+            "path": "crates/jankurai/src/audit/language_rules/release.rs",
+            "language": "rust",
+            "start_line": 175,
+            "end_line": 176,
+            "unit_name": "is_release_file"
+          }
+        ]
+      },
+      {
+        "id": "copy-code-body-rust-1330810baf9318d6",
+        "kind": "exact_unit_different_name",
+        "severity": "warning",
+        "confidence": "medium",
+        "language": "rust",
+        "duplicate_lines": 1,
+        "duplicate_tokens": 4,
+        "duplicate_bytes": 42,
+        "instance_count": 4,
+        "total_redundant_lines": 3,
+        "total_redundant_tokens": 12,
+        "total_redundant_bytes": 126,
+        "effective_severity": "warning",
+        "hard_fail": false,
+        "fingerprint": "fdffa52ed7371fa7",
+        "reason": "same body appears under different names across files",
+        "recommended_action": "choose one owner for the shared body or intentionally differentiate the behavior",
+        "instances": [
+          {
+            "path": "crates/jankurai/src/audit/language_rules/mobile_common.rs",
+            "language": "rust",
+            "start_line": 1759,
+            "end_line": 1760,
+            "unit_name": "match_assignment_keyword"
+          },
+          {
+            "path": "crates/jankurai/src/commands/doctor.rs",
+            "language": "rust",
+            "start_line": 690,
+            "end_line": 691,
+            "unit_name": "contains_severity_claim"
+          },
+          {
+            "path": "crates/jankurai/src/commands/doctor.rs",
+            "language": "rust",
+            "start_line": 718,
+            "end_line": 719,
+            "unit_name": "is_trailer_line"
+          },
+          {
+            "path": "crates/jankurai/src/commands/migrate/slice_risk.rs",
+            "language": "rust",
+            "start_line": 737,
+            "end_line": 738,
+            "unit_name": "secret_reference_context"
+          }
+        ]
+      },
+      {
+        "id": "copy-code-body-rust-5774a3fc2610dfe8",
+        "kind": "exact_unit_different_name",
+        "severity": "warning",
+        "confidence": "medium",
+        "language": "rust",
+        "duplicate_lines": 1,
+        "duplicate_tokens": 4,
+        "duplicate_bytes": 33,
+        "instance_count": 4,
+        "total_redundant_lines": 3,
+        "total_redundant_tokens": 12,
+        "total_redundant_bytes": 99,
+        "effective_severity": "warning",
+        "hard_fail": false,
+        "fingerprint": "b132852774f1408d",
+        "reason": "same body appears under different names across files",
+        "recommended_action": "choose one owner for the shared body or intentionally differentiate the behavior",
+        "instances": [
+          {
+            "path": "crates/jankurai/src/validation.rs",
+            "language": "rust",
+            "start_line": 173,
+            "end_line": 174,
+            "unit_name": "validate_security_policy_toml_text"
+          },
+          {
+            "path": "crates/jankurai/src/validation.rs",
+            "language": "rust",
+            "start_line": 212,
+            "end_line": 213,
+            "unit_name": "validate_generated_zones_toml_text"
+          },
+          {
+            "path": "crates/jankurai/src/validation.rs",
+            "language": "rust",
+            "start_line": 229,
+            "end_line": 230,
+            "unit_name": "validate_standard_version_toml_text"
+          },
+          {
+            "path": "crates/jankurai/src/validation.rs",
+            "language": "rust",
+            "start_line": 246,
+            "end_line": 247,
+            "unit_name": "validate_coverage_sources_toml_text"
+          }
+        ]
+      },
+      {
+        "id": "copy-code-body-rust-435558f8a9a3b8e1",
+        "kind": "exact_unit_different_name",
+        "severity": "warning",
+        "confidence": "medium",
+        "language": "rust",
+        "duplicate_lines": 1,
+        "duplicate_tokens": 4,
+        "duplicate_bytes": 30,
+        "instance_count": 4,
+        "total_redundant_lines": 3,
+        "total_redundant_tokens": 12,
+        "total_redundant_bytes": 90,
+        "effective_severity": "warning",
+        "hard_fail": false,
+        "fingerprint": "47c239ffc30bd4f0",
+        "reason": "same body appears under different names across files",
+        "recommended_action": "choose one owner for the shared body or intentionally differentiate the behavior",
+        "instances": [
+          {
+            "path": "crates/jankurai/src/audit/copy_code.rs",
+            "language": "rust",
+            "start_line": 1193,
+            "end_line": 1194,
+            "unit_name": "is_boilerplate_line"
+          },
+          {
+            "path": "crates/jankurai/src/audit/language_rules/python.rs",
+            "language": "rust",
+            "start_line": 444,
+            "end_line": 445,
+            "unit_name": "normalize_python_line"
+          },
+          {
+            "path": "crates/jankurai/src/audit/language_rules/sql.rs",
+            "language": "rust",
+            "start_line": 217,
+            "end_line": 218,
+            "unit_name": "normalize_sql_line"
+          },
+          {
+            "path": "crates/jankurai/src/commands/migrate/slice_risk.rs",
+            "language": "rust",
+            "start_line": 793,
+            "end_line": 794,
+            "unit_name": "is_comment_only"
+          }
+        ]
       }
     ],
     "notes": [
       "hard classes are limited to exact active-source file matches and substantial exact same-name units",
       "warning classes include same-body different-name units and token/block duplication",
       "tests, fixtures, stories, config, Docker, and migrations are omitted unless --include-tests is set",
-      "showing the top 50 classes and omitting 56 lower-ranked classes"
+      "showing the top 50 classes and omitting 63 lower-ranked classes"
     ]
   },
   "profile_structure": {
@@ -4444,11 +4530,46 @@
   "coverage_evidence": {
     "artifact": "target/jankurai/coverage/coverage-audit.json",
     "status": "missing",
-    "sources_total": 2,
+    "sources_total": 0,
     "sources_present": 0,
     "hard_findings": 0,
-    "soft_findings": 0
+    "soft_findings": 1
   },
-  "findings": [],
-  "agent_fix_queue": []
+  "findings": [
+    {
+      "severity": "medium",
+      "category": "test",
+      "path": "agent/coverage-sources.toml",
+      "problem": "coverage evidence lane is configured but has not been run",
+      "agent_fix": "run `cargo run -p jankurai -- coverage audit . --config agent/coverage-sources.toml --json target/jankurai/coverage/coverage-audit.json --md target/jankurai/coverage/coverage-audit.md`",
+      "evidence": [
+        "agent/coverage-sources.toml exists"
+      ],
+      "check_id": "HLT-008-FALSE-GREEN-RISK:coverage-evidence",
+      "hardness": "soft",
+      "confidence": "medium",
+      "evidence_kind": "test",
+      "rerun_command": "cargo run -p jankurai -- coverage audit . --config agent/coverage-sources.toml --json target/jankurai/coverage/coverage-audit.json --md target/jankurai/coverage/coverage-audit.md",
+      "fingerprint": "sha256:d80fbd966029c39ef6dde3a73b2f46834e117ee6c16c85385ccf415d0d3719b5",
+      "rule_id": "HLT-008-FALSE-GREEN-RISK",
+      "tlr": "Verification",
+      "lane": "coverage-audit",
+      "docs_url": "docs/testing.md",
+      "owner": "agent",
+      "matched_term": "coverage-evidence",
+      "reason": "coverage evidence artifact `target/jankurai/coverage/coverage-audit.json`"
+    }
+  ],
+  "agent_fix_queue": [
+    {
+      "path": "agent/coverage-sources.toml",
+      "priority": "medium",
+      "rule_id": "HLT-008-FALSE-GREEN-RISK",
+      "tlr": "Verification",
+      "lane": "coverage-audit",
+      "owner": "agent",
+      "task": "run `cargo run -p jankurai -- coverage audit . --config agent/coverage-sources.toml --json target/jankurai/coverage/coverage-audit.json --md target/jankurai/coverage/coverage-audit.md`",
+      "why": "coverage evidence lane is configured but has not been run"
+    }
+  ]
 }
