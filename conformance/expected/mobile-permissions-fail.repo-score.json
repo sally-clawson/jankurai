@@ -8,19 +8,41 @@
       "rule_id": "HLT-045-MOBILE-PERMISSIONS",
       "path": "apps/mobile/ios/Info.plist",
       "mobile_platform": "ios",
-      "mode": "missing-justification"
+      "mode": "missing-justification",
+      "severity": "high",
+      "hardness": "hard"
     },
     {
       "rule_id": "HLT-045-MOBILE-PERMISSIONS",
       "path": "apps/mobile/android/AndroidManifest.xml",
       "mobile_platform": "android",
-      "mode": "missing-justification"
+      "mode": "missing-justification",
+      "severity": "high",
+      "hardness": "hard"
     },
     {
       "rule_id": "HLT-045-MOBILE-PERMISSIONS",
-      "path": "app.json",
+      "path": "apps/mobile/app.json",
       "mobile_platform": "cross",
-      "mode": "missing-justification"
+      "mode": "missing-justification",
+      "severity": "high",
+      "hardness": "hard"
+    },
+    {
+      "rule_id": "HLT-045-MOBILE-PERMISSIONS",
+      "path": "agent/mobile-permissions.toml",
+      "mobile_platform": "ios",
+      "mode": "overdue-expires",
+      "severity": "low",
+      "hardness": "soft"
+    },
+    {
+      "rule_id": "HLT-045-MOBILE-PERMISSIONS",
+      "path": "agent/mobile-permissions.toml",
+      "mobile_platform": "android",
+      "mode": "unknown-owner",
+      "severity": "medium",
+      "hardness": "soft"
     }
   ]
 }

@@ -404,6 +404,7 @@ fn has_dir_prefix(path_str: &str, needle: &str) -> bool {
 // own source).
 
 const HLT_044_RULE_ID: &str = "HLT-044-MOBILE-SECRETS";
+const HLT_045_RULE_ID: &str = "HLT-045-MOBILE-PERMISSIONS";
 
 const MOBILE_SECRETS_RULES: &[LanguageRule] = &[LanguageRule {
     id: "mobile.secrets.bundle-credential",
@@ -860,35 +861,50 @@ fn entry_glob_depth_overbroad(path_glob: &str, _mobile_root: &str) -> bool {
 //
 // Per `docs/decisions/mobile_app_support_plan.md` sec 6.3, every manifest-
 // declared mobile permission must be paired with a `[[permission]]` stanza
-// in `agent/mobile-permissions.toml`. Bead jk-369.7 (4.3a) lands the
-// **missing-justification mode only** — modes overdue / unknown-owner /
-// owner-map-absent land in 4.3b (jk-blv). Until those modes ship, the
-// loader exposes only the `has_{ios,android,expo}_stanza` predicates;
-// `expires` and `owner` parsing for the deferred modes is intentionally
-// not surfaced here so a partial 4.3a build cannot fire those modes
-// from an unreviewed code path.
+// in `agent/mobile-permissions.toml`. Bead jk-369.7 (4.3a) landed the
+// **missing-justification mode only**. Bead jk-blv (4.3b) extends this
+// loader with `expires` and `owner` parsing per stanza and adds the
+// three governance modes (overdue / unknown-owner / owner-map-absent).
+//
+// Modes overdue + unknown-owner ride on the same `HLT-045-MOBILE-PERMISSIONS`
+// rule_id and carry mode-specific `severity`/`hardness` evidence labels.
+// The owner-map-absent advisory is a single deduplicated finding emitted
+// at most once per audit run when `agent/owner-map.json` is missing.
 
 const MOBILE_PERMISSIONS_PATH: &str = "agent/mobile-permissions.toml";
 
-/// Loaded view of `agent/mobile-permissions.toml`. Bead jk-369.7 exposes
-/// only the per-platform `has_*_stanza` lookups required by the
-/// missing-justification mode. The struct is constructed via
-/// [`MobilePermissions::load`].
+/// A single `[[permission]]` stanza row loaded from
+/// `agent/mobile-permissions.toml`. Used by the 4.3b governance modes
+/// (overdue / unknown-owner) — the existing 4.3a `has_*_stanza`
+/// predicates index into a flattened key list and don't need the row.
+#[derive(Debug, Clone)]
+pub(crate) struct PermissionStanza {
+    pub(crate) platform: String,
+    pub(crate) key: String,
+    pub(crate) owner: String,
+    pub(crate) expires: Option<String>,
+    /// Zero-based stanza index for citation in evidence (`stanza_index`).
+    pub(crate) index: usize,
+}
+
+/// Loaded view of `agent/mobile-permissions.toml`. Bead jk-369.7 (4.3a)
+/// shipped the per-platform `has_*_stanza` lookups for the
+/// missing-justification mode. Bead jk-blv (4.3b) added the full stanza
+/// view (`stanzas`) used by the overdue and unknown-owner governance
+/// modes.
 #[derive(Debug, Clone, Default)]
 pub struct MobilePermissions {
     ios_keys: Vec<String>,
     android_keys: Vec<String>,
     expo_keys: Vec<String>,
+    stanzas: Vec<PermissionStanza>,
 }
 
 impl MobilePermissions {
     /// Load `agent/mobile-permissions.toml` from `root`. Absent file or
     /// parse errors yield an empty struct — every declared permission
     /// will then count as missing-justification, which mirrors the §6.3
-    /// fail-closed semantics. The deferred 4.3b loader will emit a
-    /// `mode: malformed` advisory for TOML parse errors; in 4.3a we
-    /// silently degrade so a fresh adopter without the file still gets
-    /// useful HLT-045 signal on their first audit.
+    /// fail-closed semantics.
     pub fn load(root: &Path) -> Self {
         let path = root.join(MOBILE_PERMISSIONS_PATH);
         let text = match std::fs::read_to_string(&path) {
@@ -902,35 +918,54 @@ impl MobilePermissions {
         let mut ios_keys = Vec::new();
         let mut android_keys = Vec::new();
         let mut expo_keys = Vec::new();
+        let mut stanzas = Vec::new();
         let entries = value
             .as_table()
             .and_then(|t| t.get("permission"))
             .and_then(|p| p.as_array());
         if let Some(arr) = entries {
-            for entry in arr {
+            for (idx, entry) in arr.iter().enumerate() {
                 let Some(table) = entry.as_table() else {
                     continue;
                 };
                 let platform = table
                     .get("platform")
                     .and_then(|v| v.as_str())
-                    .unwrap_or("");
+                    .unwrap_or("")
+                    .to_string();
                 let key = match table.get("key").and_then(|v| v.as_str()) {
                     Some(k) => k.to_string(),
                     None => continue,
                 };
-                match platform {
-                    "ios" => ios_keys.push(key),
-                    "android" => android_keys.push(key),
-                    "expo" => expo_keys.push(key),
+                match platform.as_str() {
+                    "ios" => ios_keys.push(key.clone()),
+                    "android" => android_keys.push(key.clone()),
+                    "expo" => expo_keys.push(key.clone()),
                     _ => {}
                 }
+                let owner = table
+                    .get("owner")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let expires = table
+                    .get("expires")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string());
+                stanzas.push(PermissionStanza {
+                    platform,
+                    key,
+                    owner,
+                    expires,
+                    index: idx,
+                });
             }
         }
         Self {
             ios_keys,
             android_keys,
             expo_keys,
+            stanzas,
         }
     }
 
@@ -951,6 +986,177 @@ impl MobilePermissions {
     pub fn has_expo_stanza(&self, key: &str) -> bool {
         self.expo_keys.iter().any(|k| k == key)
     }
+
+    /// Iterate honored `[[permission]]` stanzas (in file order). Used by
+    /// the 4.3b governance modes; the 4.3a missing-justification mode
+    /// uses the flattened `has_*_stanza` predicates instead.
+    pub(crate) fn stanzas(&self) -> &[PermissionStanza] {
+        &self.stanzas
+    }
+}
+
+/// Map a `[[permission]]` stanza's `platform` enum value to the
+/// `mobile_platform` evidence label that the §6.6 §C mapping pins for
+/// HLT-045 findings:
+///
+/// - `platform = "ios"` ⇒ `mobile_platform: ios`
+/// - `platform = "android"` ⇒ `mobile_platform: android`
+/// - `platform = "expo"` ⇒ `mobile_platform: cross`
+///
+/// Unknown platforms fall back to `"unknown"` rather than panicking so
+/// a malformed stanza doesn't crash the audit run.
+fn mobile_platform_for_stanza_platform(platform: &str) -> &'static str {
+    match platform {
+        "ios" => "ios",
+        "android" => "android",
+        "expo" => "cross",
+        _ => "unknown",
+    }
+}
+
+/// Emit HLT-045 governance findings per `mobile_app_support_plan.md`
+/// sec 6.3 (bead jk-blv — 4.3b). Three modes ride on the canonical
+/// `HLT-045-MOBILE-PERMISSIONS` rule_id and gate independently on the
+/// mobile surface predicate (`has_ios_target || has_android_target ||
+/// has_expo_managed || has_expo_bare`):
+///
+/// 1. **overdue-expires** (`severity: low`, `hardness: soft`) — fires
+///    per stanza when `expires` is in the past (lexicographic
+///    `YYYY-MM-DD` comparison vs today's UTC date).
+/// 2. **unknown-owner** (`severity: medium`, `hardness: soft`) — fires
+///    per stanza when `owner` is not present in
+///    `agent/owner-map.json`'s `owners` value set. Skipped silently
+///    when the owner-map file is absent.
+/// 3. **owner-map-absent** (`severity: medium`, `hardness: soft`) —
+///    fires **at most once per audit run** when
+///    `agent/owner-map.json` does not exist. Cites the missing file
+///    path. Does NOT replace HLT-003-OWNERLESS-PATH — both fire on
+///    the absent-owner-map fixture per §6.3 composition note.
+///
+/// Per-mode severity/hardness is recorded in evidence labels
+/// (`severity: <doc>` / `hardness: <doc>`) since the underlying
+/// rules.rs `RuleSpec` pins severity at `high` for the
+/// missing-justification floor.
+pub fn permission_governance_findings(ctx: &AuditContext) -> Vec<LanguageFinding> {
+    let surface = detect_mobile_surface(&ctx.root, None);
+    let mobile_present = surface.has_ios_target
+        || surface.has_android_target
+        || surface.has_expo_managed
+        || surface.has_expo_bare;
+    if !mobile_present {
+        return Vec::new();
+    }
+    let permissions_path = ctx.root.join(MOBILE_PERMISSIONS_PATH);
+    let permissions_file_present = permissions_path.exists();
+    let permissions = MobilePermissions::load(&ctx.root);
+    let owner_map = load_owner_map_owner_set(&ctx.root);
+    let today = current_iso_date();
+    let permissions_path_str = MOBILE_PERMISSIONS_PATH.to_string();
+    let mut out = Vec::new();
+
+    // Mode 3: owner-map-absent advisory. Fires at most once per audit
+    // run when agent/owner-map.json is missing AND there is a
+    // mobile-permissions.toml file present (the advisory targets the
+    // unknown-owner bypass-mitigation, which only matters when the
+    // operator is actually using the permission stanza workflow — a
+    // fresh adopter with neither file gets the missing-justification
+    // signal and HLT-003 as the primary setup-gap signal). Emitted up
+    // front so the unknown-owner mode below can short-circuit cleanly
+    // when the file is absent (the advisory is the canonical signal in
+    // that case).
+    if owner_map.is_none() && permissions_file_present {
+        let evidence = vec![
+            "mode: owner-map-absent".to_string(),
+            "severity: medium".to_string(),
+            "hardness: soft".to_string(),
+            "file: agent/owner-map.json".to_string(),
+        ];
+        out.push(LanguageFinding::new(
+            HLT_045_RULE_ID,
+            "permission-owner-map-absent",
+            "agent/owner-map.json".to_string(),
+            None,
+            "agent/owner-map.json is missing — HLT-045 unknown-owner bypass mitigation is disabled".to_string(),
+            "agent/owner-map.json is missing — HLT-045 unknown-owner bypass mitigation is disabled".to_string(),
+            "the v1 unknown-owner bypass mitigation requires agent/owner-map.json to enumerate the legitimate team set; without it any `owner` value in mobile-permissions.toml self-approves the stanza",
+            "create agent/owner-map.json and populate the `owners` object with the routing teams per the §6.4 convention",
+            evidence,
+        ));
+    }
+
+    for stanza in permissions.stanzas() {
+        let mobile_platform = mobile_platform_for_stanza_platform(&stanza.platform);
+
+        // Mode 1: overdue-expires.
+        if let Some(expires) = &stanza.expires {
+            if expires.as_str() < today.as_str() {
+                let evidence = vec![
+                    "mode: overdue-expires".to_string(),
+                    format!("mobile_platform: {mobile_platform}"),
+                    "severity: low".to_string(),
+                    "hardness: soft".to_string(),
+                    format!("stanza_index: {}", stanza.index),
+                    format!("platform: {}", stanza.platform),
+                    format!("key: {}", stanza.key),
+                    format!("expires: {expires}"),
+                ];
+                out.push(LanguageFinding::new(
+                    HLT_045_RULE_ID,
+                    "permission-overdue-expires",
+                    permissions_path_str.clone(),
+                    None,
+                    format!(
+                        "mobile-permissions stanza index {} ({} {}) expires={expires} is in the past",
+                        stanza.index, stanza.platform, stanza.key
+                    ),
+                    format!(
+                        "mobile-permissions stanza index {} expires={expires} is overdue",
+                        stanza.index
+                    ),
+                    "overdue justifications are an upkeep prompt — update `expires` to a near-future date and reconfirm the justification, or remove the stanza if the permission was dropped",
+                    "update `expires` to a near-future date (typically +6 to +12 months) and reconfirm the `reason` / `proof_path`",
+                    evidence,
+                ));
+            }
+        }
+
+        // Mode 2: unknown-owner. Skipped silently when owner-map is
+        // absent (the owner-map-absent advisory above is the canonical
+        // signal in that case).
+        if let Some(owner_set) = &owner_map {
+            if !owner_set.contains(&stanza.owner) {
+                let evidence = vec![
+                    "mode: unknown-owner".to_string(),
+                    format!("mobile_platform: {mobile_platform}"),
+                    "severity: medium".to_string(),
+                    "hardness: soft".to_string(),
+                    format!("stanza_index: {}", stanza.index),
+                    format!("platform: {}", stanza.platform),
+                    format!("key: {}", stanza.key),
+                    format!("owner: {}", stanza.owner),
+                ];
+                out.push(LanguageFinding::new(
+                    HLT_045_RULE_ID,
+                    "permission-unknown-owner",
+                    permissions_path_str.clone(),
+                    None,
+                    format!(
+                        "mobile-permissions stanza index {} owner={} is not in agent/owner-map.json",
+                        stanza.index, stanza.owner
+                    ),
+                    format!(
+                        "mobile-permissions stanza index {} owner is not in agent/owner-map.json",
+                        stanza.index
+                    ),
+                    "unknown owners close the bypass where a fabricated team ID self-approves a permission stanza — add the team to owner-map.json or change the stanza's owner to an existing team",
+                    "add the team to agent/owner-map.json's `owners` value set or change the stanza's `owner` field to an existing team",
+                    evidence,
+                ));
+            }
+        }
+    }
+
+    out
 }
 
 // ---- mobile-allowlist.toml parsing ----------------------------------------

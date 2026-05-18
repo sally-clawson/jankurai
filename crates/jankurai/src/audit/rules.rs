@@ -959,10 +959,15 @@ pub const RULES: &[RuleSpec] = &[
     // all returning the canonical `HLT-045-MOBILE-PERMISSIONS` rule_id (NOT
     // split IDs HLT-045-IOS/HLT-045-ANDROID etc) per sec C catalog assertion.
     //
-    // v1 scope (this bead, 4.3a): missing-justification mode only — manifest
+    // 4.3a (jk-369.7) shipped missing-justification mode — manifest
     // declares a permission with no matching `[[permission]]` stanza in
-    // `agent/mobile-permissions.toml`. Modes overdue/unknown-owner +
-    // owner-map-absent advisory + HLT-003 composition land in 4.3b (jk-blv).
+    // `agent/mobile-permissions.toml`. 4.3b (jk-blv) extended the rule
+    // with three governance modes (overdue-expires / unknown-owner /
+    // owner-map-absent advisory) that ride on the same canonical rule_id
+    // and carry mode-specific severity/hardness evidence labels (the
+    // `severity` field below remains the missing-justification floor of
+    // `high` — the 4.3b modes emit advisories at low/medium via
+    // evidence labels).
     RuleSpec {
         id: "HLT-045-MOBILE-PERMISSIONS",
         name: "Mobile permission declared without justification",

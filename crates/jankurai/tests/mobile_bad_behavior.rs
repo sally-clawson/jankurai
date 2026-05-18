@@ -1150,7 +1150,7 @@ fn hlt045_safe_near_miss_with_valid_justification_emits_zero_findings() {
 "#,
     );
     // All three declared permissions get a matching stanza with a
-    // far-future expiry. The 4.3a missing-justification mode must stay
+    // far-future expiry. The missing-justification mode must stay
     // silent across every surface.
     write_mobile_permissions(
         repo.path(),
@@ -1160,6 +1160,12 @@ fn hlt045_safe_near_miss_with_valid_justification_emits_zero_findings() {
             ("expo", "android.permission.RECORD_AUDIO"),
         ],
     );
+    // 4.3b governance modes require a valid owner-map containing the
+    // stanzas' owner (`team-mobile` is the placeholder used by
+    // `write_mobile_permissions`). Without this, the owner-map-absent
+    // advisory or unknown-owner mode would fire — neither matches the
+    // "fully-justified fixture" intent of this test.
+    write_owner_map(repo.path(), &["team-mobile"]);
 
     let findings = findings_for(repo.path(), "HLT-045-MOBILE-PERMISSIONS");
     assert!(
@@ -1277,12 +1283,6 @@ fn hlt045_expo_subcase_fires_on_app_json_with_cross_platform() {
         only.evidence
     );
 }
-// ---- HLT-048 RN legacy-arch / non-Hermes tests (sub-commit 4f) -----------
-//
-// Per `docs/decisions/mobile_app_support_plan.md` sec 3 + sec 6.1 line 800:
-// HLT-048-MOBILE-NATIVE-ARCH fires when `package.json` declares
-// `react-native >= 0.82` AND `app.json` declares either
-// `newArchEnabled: false` (or omits the field entirely) OR a non-Hermes JS
 // engine (`expo.jsEngine != "hermes"` / omitted). Required-field gate:
 // `has_rn`. mobile_platform maps to `"cross"` (sec 6.6 line 1630).
 
@@ -1995,5 +1995,423 @@ fn hlt050_uses_canonical_check_id_for_ios_half() {
     assert!(
         !catalog_ids.iter().any(|id| id.starts_with("HLT-050-IOS")),
         "mobile_ios::catalog() must NOT contain split-ID variants like HLT-050-IOS, got {catalog_ids:?}"
+    );
+}
+
+// ---- HLT-045 governance modes (bead jk-blv — 4.3b) ------------------------
+//
+// Per `docs/decisions/mobile_app_support_plan.md` sec 6.3, bead jk-blv
+// extends HLT-045 with three governance modes that ride on the same
+// canonical `HLT-045-MOBILE-PERMISSIONS` rule_id and carry mode-specific
+// severity/hardness evidence labels:
+//   - overdue-expires (low / soft)
+//   - unknown-owner (medium / soft)
+//   - owner-map-absent advisory (medium / soft) — fires at most once per
+//     audit run; composes with HLT-003-OWNERLESS-PATH (both fire on the
+//     absent-owner-map fixture per sec 6.3 composition note).
+
+/// Compose today's UTC date minus one day in ISO-8601 `YYYY-MM-DD`
+/// form. Used by `hlt045_three_modes_fire_with_documented_severities`
+/// per `docs/decisions/mobile_app_support_plan.md` sec 6.6 §C: the
+/// overdue stanza's `expires` must be runtime-computed, not a
+/// hardcoded date, so the test stays valid through 2099.
+fn yesterday_iso() -> String {
+    use chrono::{Duration, Utc};
+    (Utc::now().date_naive() - Duration::days(1))
+        .format("%Y-%m-%d")
+        .to_string()
+}
+
+#[test]
+fn hlt045_three_modes_fire_with_documented_severities() {
+    // §6.6 §C `hlt045_three_modes_fire_with_documented_severities`
+    // single test exercising all three finding modes documented in §6.3:
+    //   - missing-justification ⇒ severity: high, hardness: hard.
+    //   - overdue-expires ⇒ severity: low, hardness: soft.
+    //   - unknown-owner ⇒ severity: medium, hardness: soft.
+    // All three findings carry rule_id == "HLT-045-MOBILE-PERMISSIONS".
+    //
+    // The overdue stanza's `expires` is runtime-computed as today() - 1
+    // day so the test stays valid through 2099. The synthetic owner-map
+    // is hermetic (does NOT depend on the real agent/owner-map.json).
+    let repo = tempdir().unwrap();
+    monorepo_rn_layout(repo.path());
+    // Manifest declares one iOS permission with NO matching stanza →
+    // missing-justification mode fires for the iOS half.
+    write_info_plist_with_permission(
+        repo.path(),
+        "apps/mobile/ios",
+        "NSCameraUsageDescription",
+        "scan QR codes",
+    );
+
+    // Synthetic owner-map containing exactly `team-mobile` (placeholder
+    // per §6.4 team-ID convention). The unknown-owner stanza below
+    // uses a different team ID so the mode fires.
+    write_owner_map(repo.path(), &["team-mobile"]);
+
+    // Mobile-permissions.toml with two stanzas exercising governance
+    // modes. Neither stanza matches the manifest-declared permission
+    // (NSCameraUsageDescription on iOS), so the missing-justification
+    // mode still fires for the manifest entry.
+    let yesterday = yesterday_iso();
+    let permissions = format!(
+        r#"schema_version = "1.0.0"
+
+# Overdue stanza (low/soft). `expires` is yesterday — guaranteed
+# overdue regardless of when the test runs.
+[[permission]]
+platform   = "ios"
+key        = "NSLocationWhenInUseUsageDescription"
+owner      = "team-mobile"
+reason     = "fixture overdue stanza"
+proof_path = "docs/profiles/expo-ts.md"
+expires    = "{yesterday}"
+
+# Unknown-owner stanza (medium/soft). `owner` is not in the synthetic
+# owner-map (which only contains `team-mobile`).
+[[permission]]
+platform   = "android"
+key        = "android.permission.READ_CONTACTS"
+owner      = "team-fictional"
+reason     = "fixture unknown-owner stanza"
+proof_path = "docs/profiles/expo-ts.md"
+expires    = "2099-12-31"
+"#,
+    );
+    write(
+        &repo.path().join("agent/mobile-permissions.toml"),
+        &permissions,
+    );
+
+    let findings = findings_for(repo.path(), "HLT-045-MOBILE-PERMISSIONS");
+
+    // (1) missing-justification mode fires for the manifest-declared
+    // permission with no matching stanza.
+    let missing = findings_with_mode(&findings, "missing-justification");
+    assert!(
+        !missing.is_empty(),
+        "expected >= 1 HLT-045 missing-justification finding, got {findings:?}"
+    );
+    let missing_first = missing[0];
+    assert_eq!(
+        missing_first.rule_id.as_deref(),
+        Some("HLT-045-MOBILE-PERMISSIONS"),
+        "missing-justification rule_id"
+    );
+    assert!(
+        missing_first
+            .evidence
+            .iter()
+            .any(|line| line == "severity: high"),
+        "missing-justification must carry severity: high evidence label, got {:?}",
+        missing_first.evidence
+    );
+    assert!(
+        missing_first
+            .evidence
+            .iter()
+            .any(|line| line == "hardness: hard"),
+        "missing-justification must carry hardness: hard evidence label, got {:?}",
+        missing_first.evidence
+    );
+
+    // (2) overdue-expires mode fires for the past-dated stanza.
+    let overdue = findings_with_mode(&findings, "overdue-expires");
+    assert_eq!(
+        overdue.len(),
+        1,
+        "expected exactly one HLT-045 overdue-expires finding, got {overdue:?}"
+    );
+    assert_eq!(
+        overdue[0].rule_id.as_deref(),
+        Some("HLT-045-MOBILE-PERMISSIONS"),
+        "overdue-expires rule_id"
+    );
+    assert!(
+        overdue[0]
+            .evidence
+            .iter()
+            .any(|line| line == "severity: low"),
+        "overdue-expires must carry severity: low evidence label, got {:?}",
+        overdue[0].evidence
+    );
+    assert!(
+        overdue[0]
+            .evidence
+            .iter()
+            .any(|line| line == "hardness: soft"),
+        "overdue-expires must carry hardness: soft evidence label, got {:?}",
+        overdue[0].evidence
+    );
+
+    // (3) unknown-owner mode fires for the stanza naming a team ID
+    // absent from the synthetic owner-map.
+    let unknown = findings_with_mode(&findings, "unknown-owner");
+    assert_eq!(
+        unknown.len(),
+        1,
+        "expected exactly one HLT-045 unknown-owner finding, got {unknown:?}"
+    );
+    assert_eq!(
+        unknown[0].rule_id.as_deref(),
+        Some("HLT-045-MOBILE-PERMISSIONS"),
+        "unknown-owner rule_id"
+    );
+    assert!(
+        unknown[0]
+            .evidence
+            .iter()
+            .any(|line| line == "severity: medium"),
+        "unknown-owner must carry severity: medium evidence label, got {:?}",
+        unknown[0].evidence
+    );
+    assert!(
+        unknown[0]
+            .evidence
+            .iter()
+            .any(|line| line == "hardness: soft"),
+        "unknown-owner must carry hardness: soft evidence label, got {:?}",
+        unknown[0].evidence
+    );
+
+    // owner-map-absent advisory MUST NOT fire when the owner-map is
+    // present. This pins the §6.3 contract that the advisory is
+    // scoped specifically to the absent-file bootstrap case.
+    let advisory = findings_with_mode(&findings, "owner-map-absent");
+    assert!(
+        advisory.is_empty(),
+        "owner-map-absent advisory must NOT fire when agent/owner-map.json exists, got {advisory:?}"
+    );
+}
+
+#[test]
+fn hlt045_owner_map_absent_emits_one_advisory_and_skips_unknown_owner_mode() {
+    // §6.6 §C `hlt045_owner_map_absent_emits_one_advisory_and_skips_unknown_owner_mode`
+    // — the absent-owner-map bootstrap case per sec 6.3. Four assertions
+    // across one audit run pin the entire bootstrap contract:
+    //   (1) Exactly one HLT-045 finding with mode: owner-map-absent
+    //       (severity: medium, hardness: soft).
+    //   (2) The missing-justification mode still fires
+    //       (severity: high, hardness: hard) — absent owner-map does
+    //       not disable other modes.
+    //   (3) Zero unknown-owner findings — the mode is silently
+    //       disabled when the file is absent, not crash-on-missing.
+    //   (4) HLT-003-OWNERLESS-PATH also fires (>= 1 finding) per
+    //       sec 6.3 composition note.
+    let repo = tempdir().unwrap();
+    monorepo_rn_layout(repo.path());
+    // Manifest declares one iOS permission with NO matching stanza →
+    // missing-justification still fires.
+    write_info_plist_with_permission(
+        repo.path(),
+        "apps/mobile/ios",
+        "NSCameraUsageDescription",
+        "scan QR codes",
+    );
+    // Deliberately do NOT write agent/owner-map.json.
+
+    // Permissions stanza with an arbitrary `owner` value. Per the §6.3
+    // contract, the unknown-owner mode must skip silently when the
+    // owner-map is absent — even though `team-fictional` would be
+    // unknown if the file existed.
+    write(
+        &repo.path().join("agent/mobile-permissions.toml"),
+        r#"schema_version = "1.0.0"
+
+[[permission]]
+platform   = "ios"
+key        = "NSLocationWhenInUseUsageDescription"
+owner      = "team-fictional"
+reason     = "fixture stanza for absent-owner-map test"
+proof_path = "docs/profiles/expo-ts.md"
+expires    = "2099-12-31"
+"#,
+    );
+
+    let report = audit::run_audit(repo.path(), &[]).unwrap();
+    let hlt045: Vec<&Finding> = report
+        .findings
+        .iter()
+        .filter(|f| f.rule_id.as_deref() == Some("HLT-045-MOBILE-PERMISSIONS"))
+        .collect();
+
+    // (1) Exactly one HLT-045 finding with mode: owner-map-absent.
+    let advisory: Vec<&Finding> = hlt045
+        .iter()
+        .copied()
+        .filter(|f| {
+            f.evidence
+                .iter()
+                .any(|line| line == "mode: owner-map-absent")
+        })
+        .collect();
+    assert_eq!(
+        advisory.len(),
+        1,
+        "expected exactly one HLT-045 owner-map-absent advisory, got {advisory:?}"
+    );
+    assert!(
+        advisory[0]
+            .evidence
+            .iter()
+            .any(|line| line == "severity: medium"),
+        "owner-map-absent advisory must carry severity: medium evidence label, got {:?}",
+        advisory[0].evidence
+    );
+    assert!(
+        advisory[0]
+            .evidence
+            .iter()
+            .any(|line| line == "hardness: soft"),
+        "owner-map-absent advisory must carry hardness: soft evidence label, got {:?}",
+        advisory[0].evidence
+    );
+
+    // (2) Missing-justification mode still fires.
+    let missing: Vec<&Finding> = hlt045
+        .iter()
+        .copied()
+        .filter(|f| {
+            f.evidence
+                .iter()
+                .any(|line| line == "mode: missing-justification")
+        })
+        .collect();
+    assert!(
+        !missing.is_empty(),
+        "expected >= 1 HLT-045 missing-justification finding when owner-map is absent, got {hlt045:?}"
+    );
+    assert!(
+        missing[0]
+            .evidence
+            .iter()
+            .any(|line| line == "severity: high"),
+        "missing-justification must carry severity: high evidence label even when owner-map is absent, got {:?}",
+        missing[0].evidence
+    );
+    assert!(
+        missing[0]
+            .evidence
+            .iter()
+            .any(|line| line == "hardness: hard"),
+        "missing-justification must carry hardness: hard evidence label even when owner-map is absent, got {:?}",
+        missing[0].evidence
+    );
+
+    // (3) Zero unknown-owner findings — silently disabled.
+    let unknown: Vec<&Finding> = hlt045
+        .iter()
+        .copied()
+        .filter(|f| f.evidence.iter().any(|line| line == "mode: unknown-owner"))
+        .collect();
+    assert!(
+        unknown.is_empty(),
+        "unknown-owner mode must skip silently when owner-map is absent, got {unknown:?}"
+    );
+
+    // (4) HLT-003-OWNERLESS-PATH also fires per sec 6.3 composition.
+    let hlt003: Vec<&Finding> = report
+        .findings
+        .iter()
+        .filter(|f| f.check_id == "HLT-003-OWNERLESS-PATH:context")
+        .collect();
+    assert!(
+        !hlt003.is_empty(),
+        "HLT-003-OWNERLESS-PATH must fire when owner-map is absent (sec 6.3 composition), got {:?}",
+        report
+            .findings
+            .iter()
+            .map(|f| &f.check_id)
+            .collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn hlt045_mobile_permissions_fail_fixture_pins_all_five_tuples() {
+    // §H per-tuple presence assertions on the
+    // `conformance/fixtures/mobile-permissions-fail/` fixture per sec
+    // 6.6 §H. Asserts the fixture seeds all three missing-justification
+    // halves (ios / android / cross) plus one overdue and one
+    // unknown-owner stanza, and that the audit emits at least one
+    // finding for each (severity, hardness, mobile_platform / mode) tuple:
+    //   - (high, hard, ios)
+    //   - (high, hard, android)
+    //   - (high, hard, cross)
+    //   - (low, soft, overdue-expires)
+    //   - (medium, soft, unknown-owner)
+    //
+    // Asserts by per-tuple presence, not by total finding count or
+    // per-tuple exact count — a future change adding near-miss stanzas
+    // should not break this test.
+    let workspace_root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .expect("workspace root");
+    let fixture = workspace_root.join("conformance/fixtures/mobile-permissions-fail");
+    assert!(
+        fixture.exists(),
+        "mobile-permissions-fail fixture must exist at {}",
+        fixture.display()
+    );
+
+    let findings = findings_for(&fixture, "HLT-045-MOBILE-PERMISSIONS");
+
+    // Helper: does any finding have evidence containing all the given lines?
+    let has_tuple = |labels: &[&str]| -> bool {
+        findings.iter().any(|f| {
+            labels
+                .iter()
+                .all(|want| f.evidence.iter().any(|line| line == want))
+        })
+    };
+
+    // Three missing-justification halves.
+    assert!(
+        has_tuple(&[
+            "mode: missing-justification",
+            "mobile_platform: ios",
+            "severity: high",
+            "hardness: hard",
+        ]),
+        "expected >= 1 (high, hard, ios) missing-justification finding, got {findings:?}"
+    );
+    assert!(
+        has_tuple(&[
+            "mode: missing-justification",
+            "mobile_platform: android",
+            "severity: high",
+            "hardness: hard",
+        ]),
+        "expected >= 1 (high, hard, android) missing-justification finding, got {findings:?}"
+    );
+    assert!(
+        has_tuple(&[
+            "mode: missing-justification",
+            "mobile_platform: cross",
+            "severity: high",
+            "hardness: hard",
+        ]),
+        "expected >= 1 (high, hard, cross) missing-justification finding, got {findings:?}"
+    );
+
+    // One overdue-expires (low / soft).
+    assert!(
+        has_tuple(&[
+            "mode: overdue-expires",
+            "severity: low",
+            "hardness: soft",
+        ]),
+        "expected >= 1 (low, soft) overdue-expires finding, got {findings:?}"
+    );
+
+    // One unknown-owner (medium / soft).
+    assert!(
+        has_tuple(&[
+            "mode: unknown-owner",
+            "severity: medium",
+            "hardness: soft",
+        ]),
+        "expected >= 1 (medium, soft) unknown-owner finding, got {findings:?}"
     );
 }

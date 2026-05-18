@@ -16,8 +16,11 @@
 //!
 //! v1 scope for HLT-045 iOS (jk-369.7): **missing-justification mode only**
 //! (`severity: high`, `hardness: hard`). Modes
-//! `overdue`/`unknown-owner`/`owner-map-absent` + HLT-003 composition are
-//! deferred to 4.3b (jk-blv).
+//! `overdue`/`unknown-owner`/`owner-map-absent` + HLT-003 composition land
+//! in 4.3b (jk-blv) inside `mobile_common::permission_governance_findings`,
+//! which reads `agent/mobile-permissions.toml` directly and emits per-stanza
+//! findings under the canonical rule_id alongside this manifest-side
+//! detector.
 //!
 //! **HLT-046-MOBILE-PRIVACY-MANIFEST** — per sec 10 sub-commit 4d
 //! (jk-369.8). Ships the v1 detector at `hardness: soft, confidence: medium`

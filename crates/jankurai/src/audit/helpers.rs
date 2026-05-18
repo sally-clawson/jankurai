@@ -1181,7 +1181,13 @@ pub fn weak_name_hits(_ctx: &AuditContext) -> Vec<String> {
 
 pub fn missing_owner_paths(ctx: &AuditContext) -> Vec<String> {
     let Some(map) = load_owner_map(ctx) else {
-        return vec![];
+        // Absent `agent/owner-map.json` ⇒ every auditable manifest path is
+        // ownerless by definition. Per `docs/decisions/mobile_app_support_plan.md`
+        // sec 6.3 (composition with HLT-045 owner-map-absent advisory, bead
+        // jk-blv), HLT-003-OWNERLESS-PATH must fire globally in this
+        // bootstrap case so the operator sees the primary setup-gap signal
+        // alongside the auxiliary HLT-045 advisory.
+        return auditable_manifest_paths(ctx);
     };
     auditable_manifest_paths(ctx)
         .into_iter()

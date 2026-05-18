@@ -62,5 +62,11 @@ pub fn findings(ctx: &AuditContext) -> Vec<LanguageFinding> {
     out.extend(mobile_android::findings(ctx));
     out.extend(mobile_expo::findings(ctx));
     out.extend(mobile_rn::findings(ctx));
+    // HLT-045 governance modes per bead jk-blv (4.3b): overdue-expires,
+    // unknown-owner, and the owner-map-absent advisory. These ride on
+    // the canonical rule_id and carry mode-specific severity/hardness
+    // evidence labels (the underlying `RuleSpec` pins severity at the
+    // missing-justification floor of `high`).
+    out.extend(mobile_common::permission_governance_findings(ctx));
     out
 }

@@ -2,7 +2,8 @@ fixture_id = "mobile-permissions-fail"
 changed_paths = [
   "apps/mobile/ios/Info.plist",
   "apps/mobile/android/AndroidManifest.xml",
-  "app.json",
+  "apps/mobile/app.json",
+  "agent/mobile-permissions.toml",
 ]
 expected_audit_decision = "block"
 expected_witness_decision = "block"
