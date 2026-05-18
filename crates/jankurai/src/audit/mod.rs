@@ -57,6 +57,13 @@ pub struct AuditOptions {
     /// with a clear error message; this map is guaranteed to have at
     /// most one entry per platform.
     pub current_bundle_size: std::collections::BTreeMap<String, PathBuf>,
+    /// Explicit mobile sub-root override per
+    /// `docs/decisions/mobile_app_support_plan.md` sec 6.1 step 1.
+    /// When `Some`, `detect_mobile_surface` uses this path verbatim
+    /// instead of auto-detecting candidates under the repo root. Path
+    /// validation (exists, is directory, lives under repo_root) happens
+    /// at CLI-parse time before the option is constructed (jk-5oc.1).
+    pub cli_mobile_root: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -143,6 +150,7 @@ pub fn run_audit_timed_with_options(
         boundary_reclassifications: vec![],
         copy_code: None,
         current_bundle_size: options.current_bundle_size.clone(),
+        cli_mobile_root: options.cli_mobile_root.clone(),
     };
     let boundary_reclassifications = boundary_reclassification::evaluate(&base_ctx);
     let copy_code = copy_code::scan_files(
@@ -1048,7 +1056,10 @@ fn build_findings(
         // mobile paths (sec 6.6 §C part 3): only the high-entropy-prefix
         // branch is the "shared secret-pattern" that double-emits.
         let hits = scan::secret_hits(ctx);
-        let mobile_surface = language_rules::mobile_common::detect_mobile_surface(&ctx.root, None);
+        let mobile_surface = language_rules::mobile_common::detect_mobile_surface(
+            &ctx.root,
+            ctx.cli_mobile_root.as_deref(),
+        );
         let surface_gates_hlt044 =
             language_rules::mobile_common::mobile_surface_satisfies_hlt044_gate(&mobile_surface);
         let first_hlt010 = hits.iter().find(|hit| {

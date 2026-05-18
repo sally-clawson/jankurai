@@ -134,6 +134,7 @@ fn findings_for_with_bundle_overrides(
             proof_receipts: None,
             changed_fast: false,
             current_bundle_size,
+            cli_mobile_root: None,
         },
     )
     .unwrap()

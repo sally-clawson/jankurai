@@ -112,6 +112,7 @@ fn ctx_with_files(files: Vec<FileInfo>) -> AuditContext {
         boundary_reclassifications: vec![],
         copy_code: None,
         current_bundle_size: Default::default(),
+        cli_mobile_root: None,
     }
 }
 

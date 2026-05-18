@@ -36,6 +36,7 @@ fn make_ctx(files: Vec<FileInfo>) -> jankurai::audit::helpers::AuditContext {
         boundary_reclassifications: vec![],
         copy_code: None,
         current_bundle_size: Default::default(),
+        cli_mobile_root: None,
     }
 }
 

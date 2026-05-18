@@ -55,6 +55,7 @@ fn audit_fixture(fixture_id: &str) -> Report {
             proof_receipts,
             changed_fast: false,
             current_bundle_size: Default::default(),
+            cli_mobile_root: None,
         },
     )
     .unwrap_or_else(|err| panic!("audit fixture {fixture_id}: {err}"))

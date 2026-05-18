@@ -65,6 +65,15 @@ pub struct AuditContext {
     /// time before this map is constructed; this map is guaranteed to
     /// have at most one entry per platform.
     pub current_bundle_size: std::collections::BTreeMap<String, std::path::PathBuf>,
+    /// Explicit mobile sub-root override per
+    /// `docs/decisions/mobile_app_support_plan.md` sec 6.1 step 1.
+    /// When `Some`, every `detect_mobile_surface(&ctx.root, …)` call
+    /// site passes this path through verbatim (no auto-detection).
+    /// Path validation (exists, is directory, lives under `ctx.root`)
+    /// happens at CLI-parse time before this field is populated
+    /// (jk-5oc.1). Stored as a path relative to `ctx.root` (or
+    /// absolute when the validator could not strip the prefix).
+    pub cli_mobile_root: Option<std::path::PathBuf>,
 }
 
 pub fn weight_for(name: &str) -> u32 {

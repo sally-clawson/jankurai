@@ -82,12 +82,15 @@ const NEVER_CANDIDATE_DIRS: &[&str] =
     &["node_modules", "target", "dist", "build", "docs", "scripts"];
 
 /// Detect the mobile surface for `repo_root`, honouring an optional
-/// CLI-supplied sub-root override (`--mobile-root`, wired in bead 4.7b).
+/// CLI-supplied sub-root override (`--mobile-root`).
 ///
 /// Three-step resolution per plan sec 6.1:
 ///
 /// 1. **CLI flag** (`cli_mobile_root`): if `Some`, used verbatim, no
-///    auto-detection.
+///    auto-detection. Wired through `AuditOptions::cli_mobile_root` from
+///    the `--mobile-root <PATH>` clap flag on the `audit` subcommand
+///    (jk-5oc.1); path validation (exists, is directory, lives under
+///    `repo_root`) happens at CLI-parse time before construction.
 /// 2. **Project config** (`jankurai-fixture.toml` `[mobile] root = ...`):
 ///    **omitted in v1** per epic-quality-pass pre-resolution — no config
 ///    consultation exists in `crates/jankurai/src/audit/mod.rs` to thread
@@ -462,7 +465,7 @@ pub fn catalog() -> &'static [LanguageRule] {
 /// against the surviving population and emitted as additional
 /// `LanguageFinding`s tagged with `mode: allowlist-*` evidence labels.
 pub fn findings(ctx: &AuditContext) -> Vec<LanguageFinding> {
-    let surface = detect_mobile_surface(&ctx.root, None);
+    let surface = detect_mobile_surface(&ctx.root, ctx.cli_mobile_root.as_deref());
     if !mobile_surface_satisfies_hlt044_gate(&surface) {
         return Vec::new();
     }
@@ -1094,7 +1097,7 @@ fn mobile_platform_for_stanza_platform(platform: &str) -> &'static str {
 /// rules.rs `RuleSpec` pins severity at `high` for the
 /// missing-justification floor.
 pub fn permission_governance_findings(ctx: &AuditContext) -> Vec<LanguageFinding> {
-    let surface = detect_mobile_surface(&ctx.root, None);
+    let surface = detect_mobile_surface(&ctx.root, ctx.cli_mobile_root.as_deref());
     let mobile_present = surface.has_ios_target
         || surface.has_android_target
         || surface.has_expo_managed
@@ -1288,7 +1291,7 @@ pub fn expo_permissions_catalog() -> &'static [LanguageRule] {
 /// Pointers are RFC 6901 JSON Pointers, validated by
 /// [`FindingBuilder::evidence_redacted`].
 pub fn expo_permission_findings(ctx: &AuditContext) -> Vec<LanguageFinding> {
-    let surface = detect_mobile_surface(&ctx.root, None);
+    let surface = detect_mobile_surface(&ctx.root, ctx.cli_mobile_root.as_deref());
     if !(surface.has_expo_managed || surface.has_expo_bare) {
         return Vec::new();
     }
@@ -2168,7 +2171,7 @@ pub fn storage_catalog() -> &'static [LanguageRule] {
 /// constraint already rejects `**` for HLT-047 entries at load time —
 /// see [`load_mobile_allowlist`]).
 pub fn storage_findings(ctx: &AuditContext) -> Vec<LanguageFinding> {
-    let surface = detect_mobile_surface(&ctx.root, None);
+    let surface = detect_mobile_surface(&ctx.root, ctx.cli_mobile_root.as_deref());
     if !mobile_surface_satisfies_hlt047_gate(&surface) {
         return Vec::new();
     }
