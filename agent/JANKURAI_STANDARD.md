@@ -1,6 +1,6 @@
 # jankurai Standard Agent Bootstrap
 
-Standard version: `0.9.0`
+Standard version: `0.10.0`
 Published: `2026-05-12`
 Full standard: `docs/agent-native-standard.md`
 Version manifest: `agent/standard-version.toml`

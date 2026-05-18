@@ -6,11 +6,11 @@ Subtitle: **Anti-Vibe Coding Standard**
 
 Thesis line: **Find the vibe. Prove the merge. Repair the repo.**
 
-Paper edition: `2026.05-ed8`
+Paper edition: `2026.05-ed9`
 
-Standard version: `0.9.0`
+Standard version: `0.10.0`
 
-Schema version: `1.8.0`
+Schema version: `1.10.0`
 
 Canonical source: `paper/jankurai.tex` plus `paper/tex/`
 
