@@ -90,6 +90,19 @@ pub fn check_versions(repo: &Path) -> Result<()> {
         ));
     }
 
+    // Enforce that agent/audit-policy.toml's auditor_version stays in lock-step
+    // with the AUDITOR_VERSION constant. Discovered via jk-cvt: the policy file
+    // had drifted to 1.3.0 while the axis moved to 1.4.0 (see jk-egk).
+    let policy_path = root.join("agent/audit-policy.toml");
+    let policy_text = fs::read_to_string(&policy_path)?;
+    let policy_val: toml::Value = toml::from_str(&policy_text)?;
+    let policy_auditor_version = scalar(&policy_val, "auditor_version")?;
+    if policy_auditor_version != AUDITOR_VERSION {
+        return Err(anyhow!(
+            "agent/audit-policy.toml auditor_version: expected {AUDITOR_VERSION}, got {policy_auditor_version}"
+        ));
+    }
+
     if standard_version != STANDARD_VERSION
         || auditor_version != AUDITOR_VERSION
         || schema_version != SCHEMA_VERSION
