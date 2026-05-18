@@ -3071,3 +3071,312 @@ expires    = "2099-12-31"
         "expected zero HLT-044 malformed findings for the parallel `**` entry — R6-8 is rule-scoped (HLT-047 only), got {hlt044_malformed:?}"
     );
 }
+
+// ---- HLT-050 deeplink-trust Android half tests (bead jk-i7k — 4.9b) -------
+//
+// Bead jk-i7k (4.9b) lands the Android half: local `assetlinks.json` file
+// presence + JSON parseability + `relation` / `target` required-key
+// presence + namespace-aware XPath cite of the AndroidManifest declared
+// `package`. v1 ships at `severity: medium`, `hardness: soft`,
+// `confidence: medium` per sec 3 v1 downgrade (matches iOS half).
+//
+// Both halves return the canonical `HLT-050-MOBILE-DEEPLINK-TRUST`
+// rule_id — NOT split IDs like `HLT-050-ANDROID` / `HLT-050-IOS`. This
+// is the no-split-IDs contract guard per sec C catalog assertion,
+// verified twice now (the iOS half landed it in 4.9a; this bead verifies
+// it explicitly for the Android half too).
+
+/// Write a broken assetlinks.json under `<repo>/<rel_dir>/.well-known/`.
+/// The file parses cleanly as JSON but every association entry omits the
+/// required `relation` array — exercising the "missing-relation" reason
+/// path of the Android-half detector.
+fn write_broken_assetlinks(repo: &Path, rel_dir: &str) {
+    let dir = if rel_dir.is_empty() {
+        repo.join(".well-known")
+    } else {
+        repo.join(rel_dir).join(".well-known")
+    };
+    write(
+        &dir.join("assetlinks.json"),
+        r#"[
+  {
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.example.fixture",
+      "sha256_cert_fingerprints": ["AA:BB:CC:DD:EE:FF"]
+    }
+  }
+]
+"#,
+    );
+}
+
+/// Write a valid assetlinks.json declaring both `relation` and `target`
+/// on a single association entry. Exercises the Android-half v1 safe
+/// near-miss: the file passes JSON parse + required-key checks, so
+/// HLT-050 Android must stay silent.
+fn write_valid_assetlinks(repo: &Path, rel_dir: &str) {
+    let dir = if rel_dir.is_empty() {
+        repo.join(".well-known")
+    } else {
+        repo.join(rel_dir).join(".well-known")
+    };
+    write(
+        &dir.join("assetlinks.json"),
+        r#"[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.example.fixture",
+      "sha256_cert_fingerprints": ["AA:BB:CC:DD:EE:FF"]
+    }
+  }
+]
+"#,
+    );
+}
+
+/// Seed an AndroidManifest.xml at `<repo>/<rel_path>` with a deep-link
+/// `intent-filter` declaring `autoVerify="true"` plus a documented
+/// `package` attribute. The package literal is referenced by the
+/// HLT-050 Android-half XPath evidence pointer.
+fn write_android_deeplink_manifest(repo: &Path, rel_path: &str, package: &str) {
+    let manifest = format!(
+        r#"<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="{package}">
+    <application>
+        <activity android:name=".DeepLinkActivity" android:exported="true">
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https" android:host="example.com"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
+"#
+    );
+    write(&repo.join(rel_path), &manifest);
+}
+
+#[test]
+fn hlt050_android_risky_fixture_emits_finding_with_canonical_rule_id() {
+    // §C `mobile_<rule>_risky_fixtures_emit_<HLT>_findings` row for
+    // HLT-050 Android half. Fixture: monorepo-rn layout (so the Android
+    // surface gate fires via `apps/mobile/android/`) plus a broken
+    // assetlinks.json under the same mobile sub-root. Asserts: >= 1
+    // HLT-050 finding fires, and every emitted finding carries the
+    // canonical rule_id `HLT-050-MOBILE-DEEPLINK-TRUST` (NOT split IDs
+    // like `HLT-050-ANDROID-MISSING-RELATION`).
+    let repo = tempdir().unwrap();
+    monorepo_rn_layout(repo.path());
+    write_android_deeplink_manifest(
+        repo.path(),
+        "apps/mobile/android/AndroidManifest.xml",
+        "com.example.fixture",
+    );
+    write_broken_assetlinks(repo.path(), "apps/mobile");
+
+    let findings = findings_for(repo.path(), "HLT-050-MOBILE-DEEPLINK-TRUST");
+    let android_findings: Vec<&Finding> = findings
+        .iter()
+        .filter(|f| {
+            f.evidence
+                .iter()
+                .any(|line| line == "mobile_platform: android")
+        })
+        .collect();
+    assert!(
+        !android_findings.is_empty(),
+        "expected >= 1 Android-half HLT-050 finding for broken assetlinks fixture, got {findings:?}"
+    );
+    for finding in &android_findings {
+        // Canonical check_id contract — no split IDs per sec C.
+        assert_eq!(
+            finding.rule_id.as_deref(),
+            Some("HLT-050-MOBILE-DEEPLINK-TRUST"),
+            "HLT-050 Android findings must carry the canonical rule_id (no split IDs), got {finding:?}"
+        );
+        assert_eq!(
+            finding.check_id, "HLT-050-MOBILE-DEEPLINK-TRUST:security",
+            "check_id should encode the canonical rule and category"
+        );
+        // §3 v1 downgrade: presence-only detector ships at medium /
+        // soft / medium until §6.7 validity contract lands (matches the
+        // iOS half).
+        assert_eq!(
+            finding.severity, "medium",
+            "HLT-050 Android v1 ships at severity medium per sec 3 downgrade"
+        );
+        assert_eq!(
+            finding.hardness, "soft",
+            "HLT-050 Android v1 ships at hardness soft per sec 3 downgrade"
+        );
+        assert_eq!(
+            finding.confidence, "medium",
+            "HLT-050 Android v1 ships at confidence medium per sec 3 downgrade"
+        );
+    }
+}
+
+#[test]
+fn hlt050_android_safe_near_miss_with_valid_assetlinks_emits_zero_findings() {
+    // §C `mobile_<rule>_safe_variant_with_near_miss_emits_no_<HLT>_findings`
+    // row for HLT-050 Android half. Fixture: valid assetlinks.json
+    // declaring both `relation` and `target` on a single association
+    // entry. The Android-half v1 detector must stay silent — JSON parse
+    // passes, required-key checks pass.
+    let repo = tempdir().unwrap();
+    monorepo_rn_layout(repo.path());
+    write_android_deeplink_manifest(
+        repo.path(),
+        "apps/mobile/android/AndroidManifest.xml",
+        "com.example.fixture",
+    );
+    write_valid_assetlinks(repo.path(), "apps/mobile");
+
+    let findings = findings_for(repo.path(), "HLT-050-MOBILE-DEEPLINK-TRUST");
+    let android_findings: Vec<&Finding> = findings
+        .iter()
+        .filter(|f| {
+            f.evidence
+                .iter()
+                .any(|line| line == "mobile_platform: android")
+        })
+        .collect();
+    assert!(
+        android_findings.is_empty(),
+        "expected zero HLT-050 Android findings on valid-assetlinks near-miss fixture, got {android_findings:?}"
+    );
+}
+
+#[test]
+fn hlt050_android_subcase_fires_on_android_only_fixture_with_xpath_evidence() {
+    // §C `mobile_findings_set_mobile_platform_when_applicable` row for
+    // HLT-050 Android half ⇒ `mobile_platform: "android"`. Fixture: an
+    // Android-only surface (no `ios/`, no Expo `app.json`) so only the
+    // Android half can possibly fire — guarantees the mobile_platform
+    // assertion is unambiguous. The iOS half (`apple-app-site-association`)
+    // is not exercised here because the bare layout has no `ios/`
+    // directory.
+    //
+    // This test is also the **first XPath consumer of
+    // `RedactedEvidence::ManifestKey` in HLT-050's Android half** — the
+    // evidence pointer cites the AndroidManifest declared `package` via
+    // an XPath of the form `/manifest[@package='com.example.fixture']/@package`
+    // validated through `FindingBuilder::evidence_redacted` before emission.
+    let repo = tempdir().unwrap();
+    // Bare Android-only layout: just `android/` with a manifest declaring
+    // a deep-link intent-filter (no package.json, no ios/, no app.json).
+    // MobileSurface gates the Android half on `has_android_target` alone,
+    // so this surface satisfies it.
+    fs::create_dir_all(repo.path().join("android")).unwrap();
+    write_android_deeplink_manifest(
+        repo.path(),
+        "android/AndroidManifest.xml",
+        "com.example.fixture",
+    );
+    write_broken_assetlinks(repo.path(), "");
+
+    let findings = findings_for(repo.path(), "HLT-050-MOBILE-DEEPLINK-TRUST");
+    assert_eq!(
+        findings.len(),
+        1,
+        "expected exactly one HLT-050 finding from the Android-only fixture, got {findings:?}"
+    );
+    let only = &findings[0];
+    assert_eq!(
+        only.rule_id.as_deref(),
+        Some("HLT-050-MOBILE-DEEPLINK-TRUST")
+    );
+    assert_eq!(only.path, ".well-known/assetlinks.json");
+    assert!(
+        only.evidence
+            .iter()
+            .any(|line| line == "mobile_platform: android"),
+        "Android half must carry mobile_platform: android evidence label, got {:?}",
+        only.evidence
+    );
+    // Evidence pointer is an XPath citing the AndroidManifest declared
+    // `package` attribute. Validated through
+    // `crate::audit::xpath::compile_check` (which has the `android:`
+    // namespace pre-bound) before the finding is emitted.
+    assert!(
+        only.evidence.iter().any(|line| line
+            == "manifest-key: /manifest[@package='com.example.fixture']/@package"),
+        "Android half evidence must carry the XPath manifest-key citing the declared package, got {:?}",
+        only.evidence
+    );
+    // The detector tags each finding with a `reason:` label so adopters
+    // can route by failure mode without re-parsing the file. The
+    // broken-assetlinks fixture omits the required `relation` array →
+    // `reason: missing-relation`.
+    assert!(
+        only.evidence
+            .iter()
+            .any(|line| line == "reason: missing-relation"),
+        "Android half evidence must carry the failure-mode `reason:` label, got {:?}",
+        only.evidence
+    );
+}
+
+#[test]
+fn hlt050_android_half_canonical_check_id() {
+    // §C catalog assertion: the Android half of HLT-050 returns the
+    // **canonical** `HLT-050-MOBILE-DEEPLINK-TRUST` rule_id. A
+    // regression that introduces split IDs like `HLT-050-ANDROID` (or
+    // `HLT-050-ANDROID-MISSING-RELATION`) would immediately fail this
+    // test. Since the iOS half also lands in this branch (4.9a), this
+    // test additionally pins the no-split-IDs contract across both
+    // halves of the rule.
+    let repo = tempdir().unwrap();
+    monorepo_rn_layout(repo.path());
+    write_android_deeplink_manifest(
+        repo.path(),
+        "apps/mobile/android/AndroidManifest.xml",
+        "com.example.fixture",
+    );
+    write_broken_assetlinks(repo.path(), "apps/mobile");
+
+    let findings = findings_for(repo.path(), "HLT-050-MOBILE-DEEPLINK-TRUST");
+    let android_first = findings
+        .iter()
+        .find(|f| {
+            f.evidence
+                .iter()
+                .any(|line| line == "mobile_platform: android")
+        })
+        .expect("expected one HLT-050 Android-half finding for the broken-assetlinks fixture");
+    // Pinning the literal string is intentional: this is the
+    // no-split-IDs contract guard for the Android half. A regression
+    // that introduces a split rule_id would surface as `HLT-050-ANDROID-*`.
+    assert_eq!(
+        android_first.rule_id.as_deref(),
+        Some("HLT-050-MOBILE-DEEPLINK-TRUST"),
+        "Android half must emit the canonical HLT-050 rule_id literal — no split IDs"
+    );
+    assert_eq!(
+        android_first.check_id, "HLT-050-MOBILE-DEEPLINK-TRUST:security",
+        "check_id must encode the canonical rule and category"
+    );
+    // Cross-check: the rule_id in the catalog union also points at the
+    // canonical hlt_rule_id (the language-rules catalog could in
+    // principle drift independently of the emitted finding's rule_id).
+    let catalog_ids: Vec<&'static str> = mobile_android::catalog()
+        .iter()
+        .map(|rule| rule.hlt_rule_id)
+        .collect();
+    assert!(
+        catalog_ids.contains(&"HLT-050-MOBILE-DEEPLINK-TRUST"),
+        "mobile_android::catalog() must contain the canonical HLT-050 hlt_rule_id, got {catalog_ids:?}"
+    );
+    assert!(
+        !catalog_ids
+            .iter()
+            .any(|id| id.starts_with("HLT-050-ANDROID")),
+        "mobile_android::catalog() must NOT contain split-ID variants like HLT-050-ANDROID, got {catalog_ids:?}"
+    );
+}
