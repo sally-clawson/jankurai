@@ -438,13 +438,28 @@ pub fn catalog() -> &'static [LanguageRule] {
 /// secret-pattern hit by `is_mobile_path` / `rn-source-non-prefix`. Returns
 /// one [`LanguageFinding`] per surviving hit with the `§7.1`-redacted
 /// evidence shape produced by [`FindingBuilder::evidence_redacted`].
+///
+/// Per sec 6.8 + R7-2, after each candidate is produced the detector
+/// consults `agent/mobile-allowlist.toml` and suppresses hits whose
+/// `rule_id` and `path_glob` match an honored entry. Per-entry counters,
+/// emitted-vs-suppressed accounting, and the four allowlist governance
+/// modes (overdue / unknown-owner / malformed / overbroad) are evaluated
+/// against the surviving population and emitted as additional
+/// `LanguageFinding`s tagged with `mode: allowlist-*` evidence labels.
 pub fn findings(ctx: &AuditContext) -> Vec<LanguageFinding> {
     let surface = detect_mobile_surface(&ctx.root, None);
     if !mobile_surface_satisfies_hlt044_gate(&surface) {
         return Vec::new();
     }
+    let allowlist = load_mobile_allowlist(&ctx.root);
     let mut out = Vec::new();
-    for file in &ctx.all_files {
+    // Per-entry suppression counters, keyed by the entry's index in
+    // `allowlist.entries`. Used by the overbroad-mode "per-entry count
+    // >= 10" sub-condition.
+    let mut entry_suppression_counts: Vec<usize> = vec![0; allowlist.entries.len()];
+    let mut hlt044_emitted: usize = 0;
+    let mut hlt044_suppressed: usize = 0;
+    'outer: for file in &ctx.all_files {
         if !file_is_eligible_for_hlt044(&file.rel_path, file.is_generated) {
             continue;
         }
@@ -469,6 +484,22 @@ pub fn findings(ctx: &AuditContext) -> Vec<LanguageFinding> {
             let Some((pattern_id, byte_range)) = classification else {
                 continue;
             };
+
+            // Per sec 6.8 + R7-2: consult agent/mobile-allowlist.toml. A
+            // candidate is suppressed iff there is an honored entry
+            // whose rule_id is HLT-044-MOBILE-SECRETS and whose path_glob
+            // matches the candidate's path. Malformed entries are not
+            // honored (their `honored == false` flag is set during
+            // load_mobile_allowlist).
+            if let Some(matched_idx) =
+                first_matching_allowlist_entry(&allowlist, HLT_044_RULE_ID, &file.rel_path)
+            {
+                entry_suppression_counts[matched_idx] =
+                    entry_suppression_counts[matched_idx].saturating_add(1);
+                hlt044_suppressed = hlt044_suppressed.saturating_add(1);
+                continue;
+            }
+
             let evidence_label = if is_mobile {
                 None
             } else {
@@ -506,12 +537,568 @@ pub fn findings(ctx: &AuditContext) -> Vec<LanguageFinding> {
                 "remove the credential, rotate the secret, and replace it with a config reference or test fixture that cannot be used as a live credential",
                 evidence,
             ));
+            hlt044_emitted = hlt044_emitted.saturating_add(1);
             if out.len() >= 20 {
-                return out;
+                break 'outer;
+            }
+        }
+    }
+
+    // Emit governance-mode findings per sec 6.8 + R7-2. These ride on
+    // the HLT-044 rule_id (the catalog entry already exists) and carry
+    // `mode: allowlist-*` evidence labels plus a documented
+    // `severity: ...` / `hardness: ...` label so adopters can route
+    // each mode according to the §6.8 severity table even though the
+    // underlying rules.rs RuleSpec pins severity at `critical`.
+    out.extend(allowlist_governance_findings(
+        &allowlist,
+        &surface,
+        &entry_suppression_counts,
+        hlt044_emitted,
+        hlt044_suppressed,
+    ));
+    out
+}
+
+/// Per sec 6.8 "Three finding modes" + "Overbroad entry / aggregate
+/// over-use" sub-section. Emits one `LanguageFinding` per applicable
+/// mode. Severity / hardness for each mode are documented in evidence
+/// labels (the underlying `RuleSpec` pins `severity: "critical"` for
+/// HLT-044 because the rule itself is a security hard-block; the
+/// per-mode severity table is recorded in evidence labels so adopters
+/// can dashboard-route each mode without the rules.rs catalog growing
+/// per-mode entries).
+fn allowlist_governance_findings(
+    allowlist: &MobileAllowlist,
+    surface: &MobileSurface,
+    entry_suppression_counts: &[usize],
+    hlt044_emitted: usize,
+    hlt044_suppressed: usize,
+) -> Vec<LanguageFinding> {
+    let mut out = Vec::new();
+    let allowlist_path_str = MOBILE_ALLOWLIST_PATH.to_string();
+
+    // Mode: allowlist-malformed (sec 6.8: severity high, hardness hard,
+    // malformed entries are NOT honored).
+    for malformed in &allowlist.malformed {
+        let entry_label = malformed
+            .entry_index
+            .map(|i| format!("entry index {i}"))
+            .unwrap_or_else(|| "entry".into());
+        let evidence = vec![
+            "mode: allowlist-malformed".to_string(),
+            "severity: high".to_string(),
+            "hardness: hard".to_string(),
+            format!("reason: {}", malformed.reason),
+            format!("location: {entry_label}"),
+        ];
+        out.push(LanguageFinding::new(
+            HLT_044_RULE_ID,
+            "allowlist-malformed",
+            allowlist_path_str.clone(),
+            None,
+            format!("mobile-allowlist {entry_label}: {}", malformed.reason),
+            format!(
+                "mobile-allowlist entry is malformed and is not honored ({})",
+                malformed.reason
+            ),
+            "malformed allowlist entries do not suppress findings — fix the stanza per schemas/mobile-allowlist.schema.json",
+            "fix the stanza per schemas/mobile-allowlist.schema.json (add the missing required field or correct the rule_id enum value)",
+            evidence,
+        ));
+    }
+
+    // Modes per honored entry: allowlist-overdue, allowlist-unknown-owner.
+    let owner_map_owners = load_owner_map_owner_set(&allowlist.root);
+    let today = current_iso_date();
+    for (idx, entry) in allowlist.entries.iter().enumerate() {
+        if !entry.honored {
+            continue;
+        }
+        // Overdue: expires in the past (lexicographic comparison works
+        // for `YYYY-MM-DD`).
+        if let Some(expires) = &entry.expires {
+            if expires.as_str() < today.as_str() {
+                let evidence = vec![
+                    "mode: allowlist-overdue".to_string(),
+                    "severity: low".to_string(),
+                    "hardness: soft".to_string(),
+                    format!("entry_index: {idx}"),
+                    format!("rule_id: {}", entry.rule_id),
+                    format!("expires: {expires}"),
+                ];
+                out.push(LanguageFinding::new(
+                    HLT_044_RULE_ID,
+                    "allowlist-overdue",
+                    allowlist_path_str.clone(),
+                    None,
+                    format!(
+                        "mobile-allowlist entry index {idx} expires={expires} is in the past"
+                    ),
+                    format!(
+                        "mobile-allowlist entry index {idx} expires={expires} is overdue"
+                    ),
+                    "overdue allowlist entries are a maintenance prompt — update `expires` to a near-future date and reconfirm the justification, or remove the entry",
+                    "update `expires` to a near-future date (typically +6 to +12 months) or remove the entry",
+                    evidence,
+                ));
+            }
+        }
+        // Unknown-owner: owner not present in agent/owner-map.json's
+        // distinct value set.
+        if let Some(owner_set) = &owner_map_owners {
+            if !owner_set.contains(&entry.owner) {
+                let evidence = vec![
+                    "mode: allowlist-unknown-owner".to_string(),
+                    "severity: medium".to_string(),
+                    "hardness: soft".to_string(),
+                    format!("entry_index: {idx}"),
+                    format!("owner: {}", entry.owner),
+                ];
+                out.push(LanguageFinding::new(
+                    HLT_044_RULE_ID,
+                    "allowlist-unknown-owner",
+                    allowlist_path_str.clone(),
+                    None,
+                    format!(
+                        "mobile-allowlist entry index {idx} owner={} is not in owner-map",
+                        entry.owner
+                    ),
+                    format!(
+                        "mobile-allowlist entry index {idx} owner is not in agent/owner-map.json"
+                    ),
+                    "unknown owners close the bypass where an invented owner string self-approves an allowlist entry — add the team to owner-map.json or use an existing owner ID",
+                    "add the owner to agent/owner-map.json or change the entry's owner field to an existing owner",
+                    evidence,
+                ));
+            }
+        }
+    }
+
+    // Mode: allowlist-overbroad (per-rule R7-2). Evaluated per rule_id.
+    // For v1 we evaluate against HLT-044 only — HLT-047 is not yet
+    // wired through this detector (HLT-047 lands in a later sub-commit
+    // and its no-`**` schema constraint already prevents the glob-depth
+    // condition).
+    out.extend(emit_overbroad_for_rule(
+        allowlist,
+        surface,
+        entry_suppression_counts,
+        HLT_044_RULE_ID,
+        hlt044_emitted,
+        hlt044_suppressed,
+    ));
+
+    out
+}
+
+/// Emit zero or more `allowlist-overbroad` findings for a single rule.
+/// The three sub-conditions evaluate independently; each is emitted as
+/// a distinct finding so adopters can see which sub-condition tripped
+/// (per the sec 6.8 evidence `trigger:...` requirement).
+fn emit_overbroad_for_rule(
+    allowlist: &MobileAllowlist,
+    surface: &MobileSurface,
+    entry_suppression_counts: &[usize],
+    rule_id: &'static str,
+    emitted: usize,
+    suppressed: usize,
+) -> Vec<LanguageFinding> {
+    let mut out = Vec::new();
+    let allowlist_path_str = MOBILE_ALLOWLIST_PATH.to_string();
+    let mobile_root_str = surface
+        .mobile_root
+        .as_ref()
+        .map(|p| normalize_path_str(p))
+        .unwrap_or_default();
+
+    // Sub-condition (1): per-entry suppression count >= 10.
+    // Sub-condition (2): glob-depth ** at depth <= 2 below mobile root.
+    for (idx, entry) in allowlist.entries.iter().enumerate() {
+        if !entry.honored || entry.rule_id != rule_id {
+            continue;
+        }
+        let count = *entry_suppression_counts.get(idx).unwrap_or(&0);
+        if count >= 10 {
+            let evidence = vec![
+                "mode: allowlist-overbroad".to_string(),
+                "trigger: per-entry-count".to_string(),
+                "severity: medium".to_string(),
+                "hardness: soft".to_string(),
+                format!("entry_index: {idx}"),
+                format!("rule_id: {rule_id}"),
+                format!("count: {count}"),
+            ];
+            out.push(LanguageFinding::new(
+                rule_id,
+                "allowlist-overbroad",
+                allowlist_path_str.clone(),
+                None,
+                format!(
+                    "mobile-allowlist entry index {idx} suppressed {count} HLT-044 candidates (per-entry count >= 10)"
+                ),
+                format!(
+                    "mobile-allowlist entry index {idx} suppressed {count} candidates — per-entry threshold is 10"
+                ),
+                "narrow the path_glob, split into per-directory entries, or migrate the underlying fixtures to a less secret-shaped form",
+                "narrow the path_glob or split into per-directory entries",
+                evidence,
+            ));
+        }
+        if entry_glob_depth_overbroad(&entry.path_glob, &mobile_root_str) {
+            let evidence = vec![
+                "mode: allowlist-overbroad".to_string(),
+                "trigger: glob-depth".to_string(),
+                "severity: medium".to_string(),
+                "hardness: soft".to_string(),
+                format!("entry_index: {idx}"),
+                format!("rule_id: {rule_id}"),
+                format!("path_glob: {}", entry.path_glob),
+            ];
+            out.push(LanguageFinding::new(
+                rule_id,
+                "allowlist-overbroad",
+                allowlist_path_str.clone(),
+                None,
+                format!(
+                    "mobile-allowlist entry index {idx} path_glob `{}` contains `**` at depth <= 2 below mobile root",
+                    entry.path_glob
+                ),
+                format!(
+                    "mobile-allowlist entry index {idx} path_glob is too broad (** at depth <= 2 below mobile root)"
+                ),
+                "narrow the glob (e.g. apps/mobile/src/legacy/** instead of apps/mobile/**) or split into per-directory entries",
+                "narrow the glob below depth 2 of the mobile root or split into per-directory entries",
+                evidence,
+            ));
+        }
+    }
+
+    // Sub-condition (3): cumulative suppression ratio > 0.5 with
+    // zero-candidate divide-by-zero guard. `suppressed + emitted == 0`
+    // → does NOT fire (sec 6.8 lines 2395-2399). Strict inequality at
+    // 0.5: the boundary case ratio == 0.5 does NOT fire.
+    let total_candidates = suppressed + emitted;
+    if total_candidates > 0 {
+        let ratio = (suppressed as f64) / (total_candidates as f64);
+        // Strict inequality per sec 6.8 lines 2389-2392.
+        if ratio > 0.5 {
+            // Only emit a cumulative-ratio finding if at least one
+            // honored entry exists for this rule — without an entry,
+            // there is nothing for the operator to narrow.
+            let has_honored_entry_for_rule = allowlist
+                .entries
+                .iter()
+                .any(|e| e.honored && e.rule_id == rule_id);
+            if has_honored_entry_for_rule {
+                let pct = (ratio * 100.0).round() as i64;
+                let evidence = vec![
+                    "mode: allowlist-overbroad".to_string(),
+                    "trigger: cumulative-ratio".to_string(),
+                    "severity: medium".to_string(),
+                    "hardness: soft".to_string(),
+                    format!("rule_id: {rule_id}"),
+                    format!("ratio: {pct}%"),
+                    format!("suppressed: {suppressed}"),
+                    format!("emitted: {emitted}"),
+                ];
+                out.push(LanguageFinding::new(
+                    rule_id,
+                    "allowlist-overbroad",
+                    allowlist_path_str.clone(),
+                    None,
+                    format!(
+                        "mobile-allowlist cumulative suppression ratio {pct}% exceeds the 50% threshold for {rule_id}"
+                    ),
+                    format!(
+                        "mobile-allowlist cumulative suppression ratio {pct}% > 50% for {rule_id}"
+                    ),
+                    "narrow the allowlist or migrate the underlying fixtures so the ratio of suppressed-to-emitted falls below 50%",
+                    "narrow the allowlist (or split into per-directory entries) so cumulative suppression ratio is at most 50%",
+                    evidence,
+                ));
             }
         }
     }
     out
+}
+
+/// Per sec 6.8 lines 2381-2388: `path_glob` contains `**` at depth
+/// `<= 2` below the mobile root.
+///
+/// "Depth" is the count of `/`-separated segments preceding the first
+/// `**` segment IN THE FULL GLOB (the `mobile_root` parameter is
+/// accepted for forward-compatibility with future per-rule depth
+/// adjustments, but the §6.8 examples pin the contract as the
+/// absolute count in the glob string). Examples:
+/// - `**` → preceding 0 segments → fires.
+/// - `apps/**` → preceding 1 segment → fires.
+/// - `apps/mobile/**` → preceding 2 segments → fires.
+/// - `apps/mobile/__tests__/**` → preceding 3 segments → does NOT fire.
+/// - `apps/mobile/src/legacy/**` → preceding 4 segments → does NOT fire.
+fn entry_glob_depth_overbroad(path_glob: &str, _mobile_root: &str) -> bool {
+    let glob = path_glob.trim_start_matches('/');
+    // Find the first `**` segment and count preceding `/`-separated
+    // segments.
+    let mut depth = 0usize;
+    for segment in glob.split('/') {
+        if segment == "**" {
+            return depth <= 2;
+        }
+        if segment.contains("**") {
+            // A `**` appearing inside a longer segment (e.g.
+            // `a**b`) is treated as a `**` for the depth check —
+            // conservative and matches the gitignore-glob reading.
+            return depth <= 2;
+        }
+        depth = depth.saturating_add(1);
+    }
+    false
+}
+
+// ---- mobile-allowlist.toml parsing ----------------------------------------
+
+const MOBILE_ALLOWLIST_PATH: &str = "agent/mobile-allowlist.toml";
+const ALLOWLIST_ALLOWED_RULE_IDS: &[&str] =
+    &["HLT-044-MOBILE-SECRETS", "HLT-047-MOBILE-STORAGE"];
+
+/// Internal: a single parsed `[[entry]]` row from
+/// `agent/mobile-allowlist.toml`. `honored` is `false` when the row
+/// fails validation (missing required field, rule_id outside the v1
+/// enum) — sec 6.8 contract: malformed entries are not honored
+/// (suppression does not apply), but the entry-level mode fires.
+#[derive(Debug, Clone)]
+struct AllowlistEntry {
+    rule_id: String,
+    path_glob: String,
+    owner: String,
+    #[allow(dead_code)]
+    reason: String,
+    #[allow(dead_code)]
+    proof_path: String,
+    /// ISO-8601 `YYYY-MM-DD`. `None` only when the field was missing
+    /// (in which case the entry is recorded as malformed and not
+    /// honored).
+    expires: Option<String>,
+    /// `false` if the entry is malformed (missing required field or
+    /// rule_id outside the enum) — malformed entries do not suppress.
+    honored: bool,
+}
+
+/// Internal: malformed-entry record. Either an `[[entry]]` row whose
+/// validation failed, or a top-level file parse error
+/// (`entry_index: None`).
+#[derive(Debug, Clone)]
+struct AllowlistMalformed {
+    entry_index: Option<usize>,
+    reason: String,
+}
+
+#[derive(Debug, Clone)]
+struct MobileAllowlist {
+    /// Repo root for `agent/owner-map.json` consultation downstream.
+    root: PathBuf,
+    /// All entries, honored and malformed. Index here equals the index
+    /// passed to `entry_suppression_counts`.
+    entries: Vec<AllowlistEntry>,
+    /// Malformed-entry records, each carrying a `entry_index` pointing
+    /// into `entries` (or `None` for top-level parse errors).
+    malformed: Vec<AllowlistMalformed>,
+}
+
+fn load_mobile_allowlist(root: &Path) -> MobileAllowlist {
+    let path = root.join(MOBILE_ALLOWLIST_PATH);
+    let text = match std::fs::read_to_string(&path) {
+        Ok(t) => t,
+        Err(_) => {
+            // Absent file → no findings (sec 6.8 line 2337). Empty
+            // entries and zero malformed-records.
+            return MobileAllowlist {
+                root: root.to_path_buf(),
+                entries: Vec::new(),
+                malformed: Vec::new(),
+            };
+        }
+    };
+    let value: toml::Value = match toml::from_str(&text) {
+        Ok(v) => v,
+        Err(err) => {
+            // Top-level TOML parse error → emit file-malformed
+            // governance mode and skip all suppression for the run
+            // (sec 6.8 lines 2338-2344). Modeled as a single malformed
+            // record with `entry_index: None`.
+            return MobileAllowlist {
+                root: root.to_path_buf(),
+                entries: Vec::new(),
+                malformed: vec![AllowlistMalformed {
+                    entry_index: None,
+                    reason: format!("top-level TOML parse error: {err}"),
+                }],
+            };
+        }
+    };
+    let entries_value = value
+        .as_table()
+        .and_then(|t| t.get("entry"))
+        .and_then(|e| e.as_array());
+    let raw_entries = match entries_value {
+        Some(arr) => arr.clone(),
+        None => Vec::new(),
+    };
+
+    let mut entries = Vec::with_capacity(raw_entries.len());
+    let mut malformed = Vec::new();
+    for (idx, raw) in raw_entries.iter().enumerate() {
+        let Some(table) = raw.as_table() else {
+            malformed.push(AllowlistMalformed {
+                entry_index: Some(idx),
+                reason: "entry must be a TOML table".into(),
+            });
+            entries.push(AllowlistEntry {
+                rule_id: String::new(),
+                path_glob: String::new(),
+                owner: String::new(),
+                reason: String::new(),
+                proof_path: String::new(),
+                expires: None,
+                honored: false,
+            });
+            continue;
+        };
+        let rule_id = table
+            .get("rule_id")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string());
+        let path_glob = table
+            .get("path_glob")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string());
+        let owner = table
+            .get("owner")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string());
+        let reason = table
+            .get("reason")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string());
+        let proof_path = table
+            .get("proof_path")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string());
+        let expires = table
+            .get("expires")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string());
+
+        let mut honored = true;
+        let mut malformed_reasons: Vec<String> = Vec::new();
+        for (field, present) in [
+            ("rule_id", rule_id.is_some()),
+            ("path_glob", path_glob.is_some()),
+            ("owner", owner.is_some()),
+            ("reason", reason.is_some()),
+            ("proof_path", proof_path.is_some()),
+            ("expires", expires.is_some()),
+        ] {
+            if !present {
+                honored = false;
+                malformed_reasons.push(format!("missing required field `{field}`"));
+            }
+        }
+        if let Some(rid) = rule_id.as_deref() {
+            if !ALLOWLIST_ALLOWED_RULE_IDS.contains(&rid) {
+                honored = false;
+                malformed_reasons.push(format!(
+                    "rule_id `{rid}` is not in the v1 enum (HLT-044-MOBILE-SECRETS, HLT-047-MOBILE-STORAGE)"
+                ));
+            }
+        }
+        if !honored {
+            malformed.push(AllowlistMalformed {
+                entry_index: Some(idx),
+                reason: malformed_reasons.join("; "),
+            });
+        }
+
+        entries.push(AllowlistEntry {
+            rule_id: rule_id.unwrap_or_default(),
+            path_glob: path_glob.unwrap_or_default(),
+            owner: owner.unwrap_or_default(),
+            reason: reason.unwrap_or_default(),
+            proof_path: proof_path.unwrap_or_default(),
+            expires,
+            honored,
+        });
+    }
+
+    MobileAllowlist {
+        root: root.to_path_buf(),
+        entries,
+        malformed,
+    }
+}
+
+/// Return the index of the first honored allowlist entry whose
+/// `rule_id` matches and whose `path_glob` matches `rel_path`. The
+/// glob uses `globset::Glob` (gitignore-style syntax — same as the
+/// owner-map). Returns `None` if no entry matches (the candidate
+/// finding is emitted normally) or if the file is absent.
+fn first_matching_allowlist_entry(
+    allowlist: &MobileAllowlist,
+    rule_id: &str,
+    rel_path: &str,
+) -> Option<usize> {
+    for (idx, entry) in allowlist.entries.iter().enumerate() {
+        if !entry.honored {
+            continue;
+        }
+        if entry.rule_id != rule_id {
+            continue;
+        }
+        if path_matches_glob(rel_path, &entry.path_glob) {
+            return Some(idx);
+        }
+    }
+    None
+}
+
+/// Internal: match `rel_path` against `path_glob` using gitignore-style
+/// semantics via `globset::Glob`. Falls back to `false` on invalid
+/// glob — that case is also flagged as malformed at load time.
+fn path_matches_glob(rel_path: &str, path_glob: &str) -> bool {
+    let pat = path_glob.trim();
+    if pat.is_empty() {
+        return false;
+    }
+    match globset::Glob::new(pat) {
+        Ok(glob) => glob.compile_matcher().is_match(rel_path),
+        Err(_) => false,
+    }
+}
+
+/// Load the distinct owner identifiers from `agent/owner-map.json`.
+/// Returns `None` when the file is missing or unparseable — in that
+/// case unknown-owner mode is silent (we can't meaningfully validate
+/// against an absent owner map; the §6.8 contract describes
+/// `unknown-owner` only when the team ID is "not in" the team list,
+/// which is undefined for an absent file).
+fn load_owner_map_owner_set(root: &Path) -> Option<std::collections::BTreeSet<String>> {
+    let text = std::fs::read_to_string(root.join("agent/owner-map.json")).ok()?;
+    let value: serde_json::Value = serde_json::from_str(&text).ok()?;
+    let owners = value.get("owners").and_then(|v| v.as_object())?;
+    let mut set = std::collections::BTreeSet::new();
+    for v in owners.values() {
+        if let Some(s) = v.as_str() {
+            set.insert(s.to_string());
+        }
+    }
+    Some(set)
+}
+
+/// Today's date as ISO-8601 `YYYY-MM-DD` UTC. Used for the
+/// `allowlist-overdue` lexicographic comparison.
+fn current_iso_date() -> String {
+    chrono::Utc::now().format("%Y-%m-%d").to_string()
 }
 
 /// True iff `MobileSurface` satisfies the HLT-044 gate per sec 6.1

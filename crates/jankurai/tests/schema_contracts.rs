@@ -2195,6 +2195,37 @@ fn mobile_allowlist_schema_parses_and_fixture_validates() {
     let mut bad_expires = ok.clone();
     bad_expires["entry"][0]["expires"] = serde_json::json!("not-a-date");
     mini_validate(&schema, &bad_expires).expect_err("non-date expires must be rejected");
+
+    // ---- Real-repo validation (sec 6.6 §E1-allowlist-realrepo carve-out
+    // landed in 4.2c per the §E1 commit-ordering note). On-Jankurai
+    // `agent/mobile-allowlist.toml` is the empty stub (`schema_version =
+    // "1.0.0"` plus `entry = []`); structural validation must pass and
+    // exercise zero stanza-level validation. The empty-entries case is
+    // explicitly part of the contract per §E1 ("Empty `permission`/`entry`
+    // array (the v1 Jankurai-repo case) passes structural validation").
+    let allowlist_text =
+        fs::read_to_string(repo.join("agent/mobile-allowlist.toml")).expect(
+            "agent/mobile-allowlist.toml must exist (empty stub per sec 6.8)",
+        );
+    let allowlist_toml: toml::Value =
+        toml::from_str(&allowlist_text).expect("agent/mobile-allowlist.toml must parse as TOML");
+    let allowlist_json: serde_json::Value = serde_json::to_value(&allowlist_toml)
+        .expect("toml::Value → serde_json::Value must succeed for mobile-allowlist");
+    mini_validate(&schema, &allowlist_json)
+        .expect("real-repo agent/mobile-allowlist.toml must validate against the schema");
+    // Pin the empty-stub contract: schema_version present, `entry` is
+    // a well-formed empty array. The day a real `[[entry]]` row lands
+    // on Jankurai these assertions will need updating — at that point
+    // the stanza-level negative cases above already cover validation
+    // strength, so the empty-stub pin can be relaxed.
+    assert_eq!(
+        allowlist_json["schema_version"], serde_json::json!("1.0.0"),
+        "on-Jankurai mobile-allowlist.toml must declare schema_version 1.0.0"
+    );
+    assert_eq!(
+        allowlist_json["entry"], serde_json::json!([]),
+        "on-Jankurai mobile-allowlist.toml stays an empty stub per sec 6.8 (entries exercise via tempdir fixtures, not on-repo)"
+    );
 }
 
 #[test]
