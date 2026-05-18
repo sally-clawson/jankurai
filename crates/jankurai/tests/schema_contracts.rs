@@ -1287,7 +1287,7 @@ fn vibe_coverage_schemas_parse_and_source_validates() {
     );
     assert_eq!(
         source_schema["properties"]["schema_version"]["const"],
-        "1.9.0"
+        "1.10.0"
     );
     let issue_required = source_schema["$defs"]["issue"]["required"]
         .as_array()
