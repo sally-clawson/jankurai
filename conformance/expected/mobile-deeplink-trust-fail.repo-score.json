@@ -12,6 +12,15 @@
       "severity": "medium",
       "hardness": "soft",
       "confidence": "medium"
+    },
+    {
+      "rule_id": "HLT-050-MOBILE-DEEPLINK-TRUST",
+      "path": "apps/mobile/.well-known/assetlinks.json",
+      "mobile_platform": "android",
+      "reason": "missing-relation",
+      "severity": "medium",
+      "hardness": "soft",
+      "confidence": "medium"
     }
   ]
 }
