@@ -1,6 +1,6 @@
 \section{Reference Profile Comparison}
 
-The comparison below is illustrative, policy-weighted, and non-normative. The standard is the merge witness and conformance artifact boundary, not a stack ranking. The scores assume durable product systems with web product surface, API/service behavior, operational security requirements, and long-running maintenance by agents and humans together. Alternative stacks can conform when they produce equivalent proof receipts and merge witnesses.
+The comparison below is illustrative, policy-weighted, and non-normative. The standard is the merge witness and conformance artifact boundary, not a stack ranking. The scores assume durable product systems with web product surface, API/service behavior, operational security requirements, and long-running maintenance by agents and humans together. Alternative stacks can conform when they produce equivalent proof receipts and merge witnesses. The table includes the Rust/TypeScript/PostgreSQL primary reference profile alongside the \texttt{expo-ts} Expo-managed mobile profile and the narrow \texttt{rn-bare-ts} secondary; all three are non-normative reference profiles and none is required for conformance.
 
 \textbf{The scoring model is not required to implement Jankurai Core and MUST NOT reject an otherwise conformant alternate profile.}
 
@@ -20,6 +20,8 @@ C\#/.NET + TypeScript/React/Vite + PostgreSQL & 85--93 \\
 TypeScript product plane + Rust/Go compute cells + PostgreSQL & 82--94 \\
 Kotlin/Java JVM + TypeScript/React/Vite + PostgreSQL & 82--92 \\
 Rails, Python/FastAPI, or Elixir/Phoenix with strong boundaries & 72--90 \\
+Expo-managed React Native + TypeScript (\texttt{expo-ts}) with mobile permissions, bundle, and privacy evidence & 78--90 \\
+Bare React Native + TypeScript (\texttt{rn-bare-ts}) with native iOS/Android boundary evidence & 74--88 \\
 \bottomrule
 \end{tabularx}
 \end{table}
