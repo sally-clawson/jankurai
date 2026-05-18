@@ -1,8 +1,190 @@
 use super::helpers::*;
 use super::rule_analyzer::FindingDraft;
 use super::rules;
+use super::xpath::{self, XPathError};
 use crate::model::*;
 use sha2::{Digest, Sha256};
+use std::path::Path;
+
+/// Pointer-grammar discriminator for [`RedactedEvidence::ManifestKey`].
+///
+/// Each variant selects the validator [`FindingBuilder::evidence_redacted`]
+/// applies to the caller-supplied `pointer` string before serializing it
+/// into evidence. Per `mobile_app_support_plan.md` §7.1 lines 2787-2842 a
+/// malformed pointer must fail fast at the detector site rather than
+/// producing malformed audit-artifact evidence.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PointerFormat {
+    /// RFC 6901 JSON Pointer with leading slash, e.g.
+    /// `/applinks/details/0/appIDs`. Empty path component (`""`) is the
+    /// document root and is permitted.
+    JsonPointer,
+    /// Slash-joined plist key path matching `defaults read`-style output,
+    /// e.g. `NSAppTransportSecurity/NSAllowsArbitraryLoads`. Bracket array
+    /// indices permitted for the rare `<array>` case.
+    PlistKeyPath,
+    /// XPath 1.0 expression with the `android` namespace pre-bound. Validated
+    /// via [`super::xpath::compile_check`].
+    Xpath,
+}
+
+/// Typed evidence payload accepted by [`FindingBuilder::evidence_redacted`].
+///
+/// Per `mobile_app_support_plan.md` §7.1 (normative redaction contract):
+/// mobile-rule evidence carries **stable identifiers** (pattern IDs, manifest
+/// pointers) but never the matched substring or identifier value. The three
+/// variants cover the three classes of mobile finding:
+///
+/// - [`RedactedEvidence::Secret`] — HLT-044 secret-pattern match.
+/// - [`RedactedEvidence::StorageKey`] — HLT-047 storage-key-pattern match.
+/// - [`RedactedEvidence::ManifestKey`] — HLT-045 / HLT-046 / HLT-050 manifest
+///   identifier finding.
+///
+/// `byte_range` is an inclusive 0-indexed `(start, end)` byte offset pair
+/// into the cited file. A reviewer with repo access can read the substring
+/// directly from the source; the audit artifact carries no copy of it.
+#[derive(Debug, Clone)]
+pub enum RedactedEvidence<'a> {
+    /// HLT-044 secret-pattern match. `pattern_id` is the stable identifier
+    /// from [`super::secret_patterns::SecretPatternId::as_str`].
+    Secret {
+        path: &'a Path,
+        byte_range: (usize, usize),
+        pattern_id: &'static str,
+    },
+    /// HLT-047 storage-key-pattern match. `pattern_id` is one of
+    /// `looks_like_credential` / `looks_like_token` / `looks_like_session`
+    /// / `looks_like_pii` per §7.1 lines 2687-2701.
+    StorageKey {
+        path: &'a Path,
+        byte_range: (usize, usize),
+        pattern_id: &'static str,
+    },
+    /// HLT-045 / 046 / 050 manifest-key finding. `pointer` is validated
+    /// against `format`'s grammar before serialization.
+    ManifestKey {
+        path: &'a Path,
+        format: PointerFormat,
+        pointer: &'a str,
+    },
+}
+
+/// Errors returned by [`FindingBuilder::evidence_redacted`] when the caller-
+/// supplied `pointer` does not match its declared `PointerFormat` grammar.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EvidenceError {
+    /// JSON Pointer must start with `/` (RFC 6901) and use unescaped `/`
+    /// segment separators; `~` is only legal as `~0` or `~1`.
+    JsonPointerInvalid(String),
+    /// Plist key paths are slash-joined NCName-like keys with optional
+    /// bracketed array indices.
+    PlistKeyPathInvalid(String),
+    /// XPath 1.0 compile-check failure. Carries the underlying [`XPathError`].
+    XpathInvalid(XPathError),
+}
+
+impl std::fmt::Display for EvidenceError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            EvidenceError::JsonPointerInvalid(p) => {
+                write!(f, "JSON Pointer {p:?} does not conform to RFC 6901")
+            }
+            EvidenceError::PlistKeyPathInvalid(p) => {
+                write!(f, "plist key path {p:?} is malformed")
+            }
+            EvidenceError::XpathInvalid(e) => write!(f, "xpath pointer invalid: {e}"),
+        }
+    }
+}
+
+impl std::error::Error for EvidenceError {}
+
+impl From<XPathError> for EvidenceError {
+    fn from(value: XPathError) -> Self {
+        EvidenceError::XpathInvalid(value)
+    }
+}
+
+/// Validate an RFC 6901 JSON Pointer string.
+///
+/// Acceptance rules:
+/// - Empty string is the document root (per RFC 6901 §3).
+/// - Otherwise, the pointer **must** begin with `/`.
+/// - Each `~` inside a segment **must** be followed by `0` or `1`
+///   (the only legal RFC 6901 escapes).
+/// - Bracket-style array indices (`/foo[0]`) are **rejected** — RFC 6901
+///   uses numeric segments (`/foo/0`).
+fn validate_json_pointer(p: &str) -> Result<(), EvidenceError> {
+    if p.is_empty() {
+        return Ok(());
+    }
+    if !p.starts_with('/') {
+        return Err(EvidenceError::JsonPointerInvalid(p.into()));
+    }
+    let bytes = p.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b'[' || b == b']' {
+            return Err(EvidenceError::JsonPointerInvalid(p.into()));
+        }
+        if b == b'~' {
+            let next = bytes.get(i + 1).copied();
+            if next != Some(b'0') && next != Some(b'1') {
+                return Err(EvidenceError::JsonPointerInvalid(p.into()));
+            }
+            i += 2;
+            continue;
+        }
+        i += 1;
+    }
+    Ok(())
+}
+
+/// Validate a plist key path (slash-joined `defaults read` style).
+///
+/// Acceptance rules per §7.1 lines 2794-2799:
+/// - Non-empty.
+/// - One or more segments separated by `/`.
+/// - Each segment is either an NCName-like identifier (letters/digits/`_`
+///   /`-`/`.`) or a bracketed numeric index (`[0]`, `[42]`).
+/// - Empty segments (leading `/`, trailing `/`, or `//` in the middle) are
+///   rejected — plist keys cannot be empty.
+fn validate_plist_key_path(p: &str) -> Result<(), EvidenceError> {
+    if p.is_empty() {
+        return Err(EvidenceError::PlistKeyPathInvalid(p.into()));
+    }
+    for segment in p.split('/') {
+        if segment.is_empty() {
+            return Err(EvidenceError::PlistKeyPathInvalid(p.into()));
+        }
+        if !plist_segment_valid(segment) {
+            return Err(EvidenceError::PlistKeyPathInvalid(p.into()));
+        }
+    }
+    Ok(())
+}
+
+fn plist_segment_valid(segment: &str) -> bool {
+    let bytes = segment.as_bytes();
+    // Bracketed array index? `[<digits>]` exactly.
+    if bytes.first() == Some(&b'[') {
+        if bytes.last() != Some(&b']') {
+            return false;
+        }
+        let inner = &segment[1..segment.len() - 1];
+        return !inner.is_empty() && inner.bytes().all(|c| c.is_ascii_digit());
+    }
+    // Identifier-shape segment: NCName-style (allow `.` for plist subkey names
+    // like `NSAppTransportSecurity`).
+    let first = bytes[0];
+    if !(first.is_ascii_alphabetic() || first == b'_') {
+        return false;
+    }
+    bytes
+        .iter()
+        .all(|b| b.is_ascii_alphanumeric() || *b == b'_' || *b == b'-' || *b == b'.')
+}
 
 pub struct FindingBuilder<'a> {
     ctx: &'a AuditContext,
@@ -191,6 +373,70 @@ impl<'a> FindingBuilder<'a> {
 
     pub fn into_findings(self) -> Vec<Finding> {
         self.findings
+    }
+
+    /// Construct the redacted-evidence string lines for a mobile-rule finding
+    /// per `mobile_app_support_plan.md` §7.1.
+    ///
+    /// This is a **constructor** (associated function — does not consult or
+    /// mutate the builder state). Returns the validated `Vec<String>` that
+    /// callers feed into [`FindingBuilder::add_with_rule`]'s `evidence`
+    /// parameter. The split lets the existing `add_*` API stay untouched
+    /// while still routing mobile-rule emissions through the §7.1 redaction
+    /// contract.
+    ///
+    /// Output shape (per §7.1 lines 2648-2679):
+    ///
+    /// - `Secret { path, byte_range, pattern_id }`
+    ///   → `["file: <rel-path>", "bytes: <s>-<e>", "pattern: <pattern_id>"]`
+    /// - `StorageKey { path, byte_range, pattern_id }`
+    ///   → `["file: <rel-path>", "bytes: <s>-<e>", "storage-key-pattern: <pattern_id>"]`
+    /// - `ManifestKey { path, format, pointer }`
+    ///   → `["file: <rel-path>", "manifest-key: <pointer>"]`
+    ///
+    /// The `pointer` argument is validated against the chosen
+    /// [`PointerFormat`] before serialization: RFC 6901 for
+    /// [`PointerFormat::JsonPointer`], slash-split for
+    /// [`PointerFormat::PlistKeyPath`], and [`super::xpath::compile_check`]
+    /// for [`PointerFormat::Xpath`]. Malformed pointers return
+    /// [`EvidenceError`] so the detector fails fast at the call site rather
+    /// than emitting a malformed evidence entry.
+    pub fn evidence_redacted(ev: RedactedEvidence<'_>) -> Result<Vec<String>, EvidenceError> {
+        match ev {
+            RedactedEvidence::Secret {
+                path,
+                byte_range,
+                pattern_id,
+            } => Ok(vec![
+                format!("file: {}", path.display()),
+                format!("bytes: {}-{}", byte_range.0, byte_range.1),
+                format!("pattern: {}", pattern_id),
+            ]),
+            RedactedEvidence::StorageKey {
+                path,
+                byte_range,
+                pattern_id,
+            } => Ok(vec![
+                format!("file: {}", path.display()),
+                format!("bytes: {}-{}", byte_range.0, byte_range.1),
+                format!("storage-key-pattern: {}", pattern_id),
+            ]),
+            RedactedEvidence::ManifestKey {
+                path,
+                format,
+                pointer,
+            } => {
+                match format {
+                    PointerFormat::JsonPointer => validate_json_pointer(pointer)?,
+                    PointerFormat::PlistKeyPath => validate_plist_key_path(pointer)?,
+                    PointerFormat::Xpath => xpath::compile_check(pointer)?,
+                }
+                Ok(vec![
+                    format!("file: {}", path.display()),
+                    format!("manifest-key: {}", pointer),
+                ])
+            }
+        }
     }
 }
 
@@ -444,6 +690,219 @@ mod tests {
         assert_eq!(finding.owner.as_deref(), Some("domain"));
         assert_eq!(finding.matched_term.as_deref(), Some("sqlx::"));
         assert!(finding.reason.as_deref().unwrap().contains("domain layer"));
+    }
+
+    // ---- jk-369.4: §7.1 evidence-redaction tests --------------------
+
+    #[test]
+    fn pointer_format_json_pointer_grammar_accepts_and_rejects() {
+        // RFC 6901: empty string is root; otherwise leading slash and only
+        // `~0`/`~1` escapes are permitted.
+        let path = std::path::Path::new("android/assetlinks.json");
+
+        // ACCEPT: empty (document root).
+        assert!(FindingBuilder::evidence_redacted(RedactedEvidence::ManifestKey {
+            path,
+            format: PointerFormat::JsonPointer,
+            pointer: "",
+        })
+        .is_ok());
+
+        // ACCEPT: deep pointer from the §7.1 worked example.
+        let ok = FindingBuilder::evidence_redacted(RedactedEvidence::ManifestKey {
+            path,
+            format: PointerFormat::JsonPointer,
+            pointer: "/0/target/package_name",
+        });
+        assert!(ok.is_ok(), "rejected valid pointer: {ok:?}");
+        let lines = ok.unwrap();
+        assert!(lines.iter().any(|l| l.starts_with("manifest-key: /0/target")));
+
+        // ACCEPT: `~0` (literal `~`) and `~1` (literal `/`) escapes.
+        assert!(FindingBuilder::evidence_redacted(RedactedEvidence::ManifestKey {
+            path,
+            format: PointerFormat::JsonPointer,
+            pointer: "/a~1b/c~0d",
+        })
+        .is_ok());
+
+        // REJECT: missing leading slash.
+        let bad = FindingBuilder::evidence_redacted(RedactedEvidence::ManifestKey {
+            path,
+            format: PointerFormat::JsonPointer,
+            pointer: "applinks/details/0/appIDs",
+        });
+        assert!(matches!(bad, Err(EvidenceError::JsonPointerInvalid(_))));
+
+        // REJECT: bracketed array index (`[0]` is plist/XPath syntax, not RFC 6901).
+        let bad = FindingBuilder::evidence_redacted(RedactedEvidence::ManifestKey {
+            path,
+            format: PointerFormat::JsonPointer,
+            pointer: "/applinks/details[0]/appIDs",
+        });
+        assert!(matches!(bad, Err(EvidenceError::JsonPointerInvalid(_))));
+
+        // REJECT: dangling `~` not followed by `0` or `1`.
+        let bad = FindingBuilder::evidence_redacted(RedactedEvidence::ManifestKey {
+            path,
+            format: PointerFormat::JsonPointer,
+            pointer: "/foo~2bar",
+        });
+        assert!(matches!(bad, Err(EvidenceError::JsonPointerInvalid(_))));
+    }
+
+    #[test]
+    fn pointer_format_plist_key_path_grammar() {
+        let path = std::path::Path::new("ios/MyApp/Info.plist");
+
+        // ACCEPT: single key.
+        assert!(FindingBuilder::evidence_redacted(RedactedEvidence::ManifestKey {
+            path,
+            format: PointerFormat::PlistKeyPath,
+            pointer: "NSCameraUsageDescription",
+        })
+        .is_ok());
+
+        // ACCEPT: slash-joined nested keys (the §7.1 worked example).
+        let ok = FindingBuilder::evidence_redacted(RedactedEvidence::ManifestKey {
+            path,
+            format: PointerFormat::PlistKeyPath,
+            pointer: "NSAppTransportSecurity/NSAllowsArbitraryLoads",
+        });
+        assert!(ok.is_ok(), "rejected valid plist key path: {ok:?}");
+
+        // ACCEPT: bracketed array index for the rare `<array>` case (§7.1
+        // line 2799 — `NSPrivacyAccessedAPITypes[0]/NSPrivacyAccessedAPIType`).
+        assert!(FindingBuilder::evidence_redacted(RedactedEvidence::ManifestKey {
+            path,
+            format: PointerFormat::PlistKeyPath,
+            pointer: "NSPrivacyAccessedAPITypes/[0]/NSPrivacyAccessedAPIType",
+        })
+        .is_ok());
+
+        // REJECT: empty string.
+        let bad = FindingBuilder::evidence_redacted(RedactedEvidence::ManifestKey {
+            path,
+            format: PointerFormat::PlistKeyPath,
+            pointer: "",
+        });
+        assert!(matches!(bad, Err(EvidenceError::PlistKeyPathInvalid(_))));
+
+        // REJECT: leading slash (no document-root concept for plist).
+        let bad = FindingBuilder::evidence_redacted(RedactedEvidence::ManifestKey {
+            path,
+            format: PointerFormat::PlistKeyPath,
+            pointer: "/NSCameraUsageDescription",
+        });
+        assert!(matches!(bad, Err(EvidenceError::PlistKeyPathInvalid(_))));
+
+        // REJECT: empty segment in the middle (`//`).
+        let bad = FindingBuilder::evidence_redacted(RedactedEvidence::ManifestKey {
+            path,
+            format: PointerFormat::PlistKeyPath,
+            pointer: "NSAppTransportSecurity//NSAllowsArbitraryLoads",
+        });
+        assert!(matches!(bad, Err(EvidenceError::PlistKeyPathInvalid(_))));
+
+        // REJECT: segment beginning with a digit (looks like array index
+        // but missing the brackets).
+        let bad = FindingBuilder::evidence_redacted(RedactedEvidence::ManifestKey {
+            path,
+            format: PointerFormat::PlistKeyPath,
+            pointer: "NSAppTransportSecurity/0",
+        });
+        assert!(matches!(bad, Err(EvidenceError::PlistKeyPathInvalid(_))));
+    }
+
+    #[test]
+    fn pointer_format_xpath_grammar_with_android_namespace() {
+        let path = std::path::Path::new("android/app/src/main/AndroidManifest.xml");
+
+        // ACCEPT: the §7.1 worked example — namespaced attribute predicate.
+        let ok = FindingBuilder::evidence_redacted(RedactedEvidence::ManifestKey {
+            path,
+            format: PointerFormat::Xpath,
+            pointer: "/manifest/uses-permission[@android:name='android.permission.CAMERA']",
+        });
+        assert!(ok.is_ok(), "rejected valid xpath: {ok:?}");
+        let lines = ok.unwrap();
+        assert!(lines.iter().any(|l| l.starts_with("manifest-key: /manifest")));
+
+        // ACCEPT: local-name fallback form (§7.1 line 2813).
+        assert!(FindingBuilder::evidence_redacted(RedactedEvidence::ManifestKey {
+            path,
+            format: PointerFormat::Xpath,
+            pointer: "/manifest/uses-permission[@*[local-name()='name']='android.permission.CAMERA']",
+        })
+        .is_ok());
+
+        // REJECT: unbound namespace prefix.
+        let bad = FindingBuilder::evidence_redacted(RedactedEvidence::ManifestKey {
+            path,
+            format: PointerFormat::Xpath,
+            pointer: "/manifest/uses-permission[@notbound:name='x']",
+        });
+        assert!(matches!(
+            bad,
+            Err(EvidenceError::XpathInvalid(
+                crate::audit::xpath::XPathError::UnboundNamespacePrefix(_)
+            ))
+        ));
+
+        // REJECT: unterminated literal.
+        let bad = FindingBuilder::evidence_redacted(RedactedEvidence::ManifestKey {
+            path,
+            format: PointerFormat::Xpath,
+            pointer: "/manifest/uses-permission[@android:name='unterminated",
+        });
+        assert!(matches!(bad, Err(EvidenceError::XpathInvalid(_))));
+
+        // REJECT: empty expression.
+        let bad = FindingBuilder::evidence_redacted(RedactedEvidence::ManifestKey {
+            path,
+            format: PointerFormat::Xpath,
+            pointer: "",
+        });
+        assert!(matches!(
+            bad,
+            Err(EvidenceError::XpathInvalid(crate::audit::xpath::XPathError::Empty))
+        ));
+    }
+
+    #[test]
+    fn xpath_concat_workaround_handles_mixed_quote_attribute_value() {
+        use crate::audit::xpath::escape_string_literal;
+
+        // Exact worked example from jk-369.4 bead notes and §7.1 lines
+        // 2962-2978. A manifest attribute value containing **both** single
+        // and double quotes cannot be a single XPath 1.0 literal — the
+        // detector must emit the `concat()` form.
+        let input = "key with 'mixed' and \"quotes\"";
+        let escaped = escape_string_literal(input);
+
+        // The escaped form is the canonical concat() expression.
+        let expected = r#"concat('key with ', "'", 'mixed', "'", ' and "quotes"')"#;
+        assert_eq!(escaped, expected);
+
+        // Spliced into an attribute-predicate XPath, the whole expression
+        // must round-trip the `evidence_redacted` compile-check.
+        let pointer = format!("/resources/string[@name={}]", escaped);
+        let path = std::path::Path::new("android/app/src/main/res/values/strings.xml");
+        let ok = FindingBuilder::evidence_redacted(RedactedEvidence::ManifestKey {
+            path,
+            format: PointerFormat::Xpath,
+            pointer: &pointer,
+        });
+        assert!(
+            ok.is_ok(),
+            "xpath compile-check rejected concat() workaround: {ok:?}"
+        );
+
+        // Single-quote-only and double-quote-only values fall back to plain
+        // alternate quoting per §7.1 lines 2822-2825 — pin those too so a
+        // regression that broke the dispatcher would be caught here.
+        assert_eq!(escape_string_literal("O'Brien"), "\"O'Brien\"");
+        assert_eq!(escape_string_literal("plain"), "'plain'");
     }
 
     #[test]
