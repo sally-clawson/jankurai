@@ -537,6 +537,7 @@ fn changed_fast_scope_is_advisory_and_partial() {
             self_audit: false,
             proof_receipts: None,
             changed_fast: true,
+            current_bundle_size: Default::default(),
         },
     )
     .unwrap();
@@ -729,6 +730,7 @@ fn future_hostile_scan_does_not_flag_holdout_fold_or_kfold_identifiers() {
         self_audit: false,
         boundary_reclassifications: vec![],
         copy_code: None,
+        current_bundle_size: Default::default(),
     };
     assert!(scan::future_hostile_hits(&ctx).is_empty());
 }
@@ -1334,6 +1336,7 @@ fn audit_self_audit_includes_tool_internals() {
             self_audit: true,
             proof_receipts: None,
             changed_fast: false,
+            current_bundle_size: Default::default(),
         },
     )
     .unwrap();

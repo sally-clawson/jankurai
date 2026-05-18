@@ -345,6 +345,19 @@ struct AuditArgs {
     score_history_max_bytes: usize,
     #[arg(long)]
     no_score_history: bool,
+    /// `--current-bundle-size <PATH>` per
+    /// `docs/decisions/mobile_app_support_plan.md` sec 6.5. Repeatable
+    /// per-platform: pass once per platform file the audit should use
+    /// as the HLT-049 current-measurement (e.g.
+    /// `--current-bundle-size apps/mobile/dist/ios.bundle.json
+    ///  --current-bundle-size apps/mobile/dist/android.bundle.json`).
+    /// Platform is inferred from each file's `platform` field; two
+    /// supplied files with the same platform value are rejected at
+    /// parse time with a clear error. Omitting the flag falls back to
+    /// `agent/baselines/current.bundle-size.<platform>.json` per
+    /// platform.
+    #[arg(long, value_name = "PATH")]
+    current_bundle_size: Vec<PathBuf>,
 }
 
 #[derive(Args, Debug)]
@@ -2075,6 +2088,74 @@ fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Parse the repeatable `--current-bundle-size <PATH>` flag into a
+/// per-platform map keyed by the JSON file's `platform` field, per
+/// `docs/decisions/mobile_app_support_plan.md` sec 6.5.
+///
+/// Reads each supplied file at CLI-parse time so platform routing and
+/// duplicate-platform rejection happen **before** the audit run.
+/// Failure modes (file unreadable, JSON malformed, missing/unknown
+/// `platform` field, duplicate platform across two flag values) all
+/// produce a single clear `anyhow::Error` with the offending path and
+/// the contract violation named.
+///
+/// An absent-at-resolved-path file is **not** an error here — that case
+/// is forwarded to the HLT-049 detector, which treats it as silent-
+/// skip per the sec 6.5 absent-current rule. Detection of "file
+/// missing" here would force every CI script that wires the flag
+/// optimistically (e.g. `--current-bundle-size dist/ios.bundle.json`
+/// before the bundle is captured) to special-case absence. We
+/// intentionally keep the parse step content-aware only for paths
+/// that exist, and skip-silent for paths that don't.
+fn parse_current_bundle_size_overrides(
+    paths: &[PathBuf],
+) -> anyhow::Result<std::collections::BTreeMap<String, PathBuf>> {
+    use std::collections::BTreeMap;
+    let mut out: BTreeMap<String, PathBuf> = BTreeMap::new();
+    for path in paths {
+        // Per the docstring: an absent path is a silent skip at audit
+        // time, not a CLI-parse error. We can only platform-dispatch
+        // by reading the file's `platform` field, so skip the parse
+        // step for paths that aren't there yet and let the detector
+        // see them as absent.
+        let text = match std::fs::read_to_string(path) {
+            Ok(t) => t,
+            Err(_) => continue,
+        };
+        let value: serde_json::Value = serde_json::from_str(&text).map_err(|err| {
+            anyhow::anyhow!(
+                "--current-bundle-size {}: JSON parse failed ({err}); per mobile_app_support_plan.md sec 6.5 the file must validate against schemas/bundle-size-baseline.schema.json",
+                path.display()
+            )
+        })?;
+        let platform = value
+            .get("platform")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| {
+                anyhow::anyhow!(
+                    "--current-bundle-size {}: missing top-level `platform` field; per sec 6.5 platform dispatch reads this field, not the flag-supplied path",
+                    path.display()
+                )
+            })?
+            .to_string();
+        if platform != "ios" && platform != "android" {
+            anyhow::bail!(
+                "--current-bundle-size {}: platform `{platform}` is not one of the documented values (`ios`, `android`) per schemas/bundle-size-baseline.schema.json",
+                path.display()
+            );
+        }
+        if let Some(existing) = out.get(&platform) {
+            anyhow::bail!(
+                "--current-bundle-size {} and {} both declare platform `{platform}`; per mobile_app_support_plan.md sec 6.5 two override files with the same platform are rejected at parse time. Drop one flag value or correct the file's `platform` field.",
+                existing.display(),
+                path.display(),
+            );
+        }
+        out.insert(platform, path.clone());
+    }
+    Ok(out)
+}
+
 fn parse_repo_arg(value: &str) -> Result<PathBuf, String> {
     let path = PathBuf::from(value);
     if path.exists()
@@ -2206,6 +2287,7 @@ fn run_init_bootstrap_commit(args: InitArgs) -> anyhow::Result<()> {
         no_score_history: false,
         changed_fast: false,
         timings_json: None,
+        current_bundle_size: vec![],
     })?;
     let score_trailers = score_trailers_from_report(&repo, &score_json)?;
 
@@ -2380,6 +2462,12 @@ fn run_audit_and_write(args: AuditArgs) -> anyhow::Result<()> {
         );
     }
     progress.tick("scan repository");
+    // Per `docs/decisions/mobile_app_support_plan.md` sec 6.5: parse
+    // each `--current-bundle-size <PATH>` JSON file once at CLI-parse
+    // time, dispatch by the file's `platform` field, and reject two
+    // flags pointing at the same platform with a clear error before
+    // the audit runs.
+    let current_bundle_size = parse_current_bundle_size_overrides(&args.current_bundle_size)?;
     let (mut report, mut timings) = run_audit_timed_with_options(
         &args.repo,
         &changed,
@@ -2387,6 +2475,7 @@ fn run_audit_and_write(args: AuditArgs) -> anyhow::Result<()> {
             self_audit: args.self_audit,
             proof_receipts: args.proof_receipts.clone(),
             changed_fast: args.changed_fast,
+            current_bundle_size,
         },
     )?;
     if args.changed_fast {

@@ -87,6 +87,7 @@
     "crates/jankurai/src/audit/storage_patterns.rs": "@neverhuman",
     "agent/baselines/main.bundle-size.ios.json": "@neverhuman",
     "agent/baselines/main.bundle-size.android.json": "@neverhuman",
+    "agent/baselines/README.md": "@neverhuman",
     "agent/mobile-permissions.toml": "@neverhuman",
     "agent/mobile-allowlist.toml": "@neverhuman",
     "contracts/": "standard",

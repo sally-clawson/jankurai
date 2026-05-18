@@ -55,6 +55,16 @@ pub struct AuditContext {
     pub self_audit: bool,
     pub boundary_reclassifications: Vec<BoundaryReclassification>,
     pub copy_code: Option<crate::audit::copy_code::CopyCodeReport>,
+    /// Per-platform `--current-bundle-size <PATH>` overrides per
+    /// `docs/decisions/mobile_app_support_plan.md` sec 6.5. Maps the
+    /// platform value parsed from each supplied JSON file (`"ios"` or
+    /// `"android"`) to the override path. Empty when the flag was not
+    /// supplied (HLT-049 falls back to the canonical default path
+    /// `agent/baselines/current.bundle-size.<platform>.json` per
+    /// platform). Duplicate-platform rejection happens at CLI parse
+    /// time before this map is constructed; this map is guaranteed to
+    /// have at most one entry per platform.
+    pub current_bundle_size: std::collections::BTreeMap<String, std::path::PathBuf>,
 }
 
 pub fn weight_for(name: &str) -> u32 {

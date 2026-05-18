@@ -584,7 +584,15 @@ pub fn findings(ctx: &AuditContext) -> Vec<LanguageFinding> {
     // (`has_rn` AND matching baseline's `not_applicable == false`) and
     // skip-silent behavior, so it does not piggy-back on the HLT-044
     // surface-gate short-circuit at the top of this function.
-    out.extend(hlt049_bundle_size_findings(&ctx.root, &surface));
+    //
+    // `--current-bundle-size <PATH>` overrides per sec 6.5 are threaded
+    // through `AuditContext::current_bundle_size`; an empty map keeps
+    // the default-path fallback semantics intact.
+    out.extend(hlt049_bundle_size_findings(
+        &ctx.root,
+        &surface,
+        &ctx.current_bundle_size,
+    ));
     out
 }
 
@@ -1490,7 +1498,20 @@ const HLT_049_PLATFORMS: &[&str] = &["android", "ios"];
 /// semantics are isolated inside this function so a missing iOS baseline
 /// does not interfere with an Android regression emission (or vice
 /// versa).
-fn hlt049_bundle_size_findings(root: &Path, surface: &MobileSurface) -> Vec<LanguageFinding> {
+///
+/// `current_bundle_size_overrides` is the parsed `--current-bundle-size
+/// <PATH>` map, keyed by platform (`"ios"` / `"android"`). When a
+/// platform has an override entry, the detector reads that path; when
+/// it does not, the detector falls back to
+/// `agent/baselines/current.bundle-size.<platform>.json` at the audit
+/// root. Per sec 6.5 lines 1163-1169, an absent-at-resolved-path
+/// (whether from override or fallback) is a silent skip, identical to
+/// the absent-baseline rule.
+fn hlt049_bundle_size_findings(
+    root: &Path,
+    surface: &MobileSurface,
+    current_bundle_size_overrides: &std::collections::BTreeMap<String, std::path::PathBuf>,
+) -> Vec<LanguageFinding> {
     // Required-field gate per sec 6.1 + sec 6.5: `has_rn` is the surface
     // half. The `not_applicable: false` check happens per platform below.
     if !surface.has_rn {
@@ -1499,9 +1520,30 @@ fn hlt049_bundle_size_findings(root: &Path, surface: &MobileSurface) -> Vec<Lang
     let mut out = Vec::new();
     for platform in HLT_049_PLATFORMS {
         let baseline_rel = format!("agent/baselines/main.bundle-size.{platform}.json");
-        let current_rel = format!("agent/baselines/current.bundle-size.{platform}.json");
+        let default_current_rel =
+            format!("agent/baselines/current.bundle-size.{platform}.json");
         let baseline_path = root.join(&baseline_rel);
-        let current_path = root.join(&current_rel);
+
+        // Per sec 6.5 lines 1156-1169: override path wins; otherwise
+        // fall back to the canonical default path under the audit root.
+        // The detector dispatches by file-content `platform` field
+        // (already used to key `current_bundle_size_overrides` at CLI
+        // parse time), so the override map's key is the authoritative
+        // platform routing.
+        let (current_path, current_rel_for_evidence) = match current_bundle_size_overrides
+            .get(*platform)
+        {
+            Some(override_path) => {
+                let abs = if override_path.is_absolute() {
+                    override_path.clone()
+                } else {
+                    root.join(override_path)
+                };
+                let rel_label = override_path.to_string_lossy().into_owned();
+                (abs, rel_label)
+            }
+            None => (root.join(&default_current_rel), default_current_rel.clone()),
+        };
 
         // Sec 6.5 absent-baseline → skip silently for the platform.
         let Some(baseline) = read_bundle_size_artifact(&baseline_path) else {
@@ -1514,6 +1556,8 @@ fn hlt049_bundle_size_findings(root: &Path, surface: &MobileSurface) -> Vec<Lang
             continue;
         }
         // Sec 6.5 absent-current → skip silently for the platform.
+        // Applies identically whether the path came from the
+        // `--current-bundle-size` override or the canonical default.
         let Some(current) = read_bundle_size_artifact(&current_path) else {
             continue;
         };
@@ -1543,7 +1587,7 @@ fn hlt049_bundle_size_findings(root: &Path, surface: &MobileSurface) -> Vec<Lang
             format!("baseline_captured_at: {}", baseline.captured_at),
             format!("current_captured_at: {}", current.captured_at),
             format!("baseline_path: {baseline_rel}"),
-            format!("current_path: {current_rel}"),
+            format!("current_path: {current_rel_for_evidence}"),
             format!("mobile_platform: {platform}"),
         ];
         let problem = format!(
@@ -1557,7 +1601,7 @@ fn hlt049_bundle_size_findings(root: &Path, surface: &MobileSurface) -> Vec<Lang
         out.push(LanguageFinding::new(
             HLT_049_RULE_ID,
             "bundle-size",
-            current_rel.clone(),
+            current_rel_for_evidence.clone(),
             None,
             problem.clone(),
             problem,
