@@ -1,10 +1,10 @@
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const STANDARD_VERSION: &str = "0.9.0";
+pub const STANDARD_VERSION: &str = "0.10.0";
 pub const AUDITOR_VERSION: &str = "1.3.0";
-pub const SCHEMA_VERSION: &str = "1.9.0";
-pub const PAPER_EDITION: &str = "2026.05-ed8";
+pub const SCHEMA_VERSION: &str = "1.10.0";
+pub const PAPER_EDITION: &str = "2026.05-ed9";
 pub const TARGET_STACK_ID: &str = "rust-ts-vite-react-postgres-bounded-python";
 pub const TARGET_STACK: &str = "Rust core + TypeScript/React/Vite + PostgreSQL + generated contracts + exception-only Python AI/data service";
 

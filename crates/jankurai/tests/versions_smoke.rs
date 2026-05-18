@@ -26,8 +26,8 @@ fn versions_bindings_validate() {
         format!(
             r#"
 standard = "jankurai"
-standard_version = "0.9.0"
-paper_edition = "2026.05-ed8"
+standard_version = "0.10.0"
+paper_edition = "2026.05-ed9"
 auditor_version = "{ver}"
 schema_version = "{schema}"
 target_stack = "rust-ts-vite-react-postgres-bounded-python"
@@ -36,31 +36,31 @@ target_stack = "rust-ts-vite-react-postgres-bounded-python"
 id = "paper-source"
 path = "paper/jankurai.tex"
 version_field = "paper_edition"
-version = "2026.05-ed8"
+version = "2026.05-ed9"
 
 [[artifact]]
 id = "paper-render"
 path = "paper/jankurai.pdf"
 version_field = "paper_edition"
-version = "2026.05-ed8"
+version = "2026.05-ed9"
 
 [[artifact]]
 id = "paper-agent-md"
 path = "paper/jankurai.md"
 version_field = "paper_edition"
-version = "2026.05-ed8"
+version = "2026.05-ed9"
 
 [[artifact]]
 id = "coding-standard"
 path = "docs/agent-native-standard.md"
 version_field = "standard_version"
-version = "0.9.0"
+version = "0.10.0"
 
 [[artifact]]
 id = "agent-standard-brief"
 path = "agent/JANKURAI_STANDARD.md"
 version_field = "standard_version"
-version = "0.9.0"
+version = "0.10.0"
 
 [[artifact]]
 id = "ux-qa-runtime"
@@ -76,7 +76,7 @@ version = "{ver}"
     fs::create_dir_all(dir.path().join("paper")).unwrap();
     fs::write(
         dir.path().join("paper/jankurai.md"),
-        "Paper edition: `2026.05-ed8`\nStandard version: `0.9.0`\n",
+        "Paper edition: `2026.05-ed9`\nStandard version: `0.10.0`\n",
     )
     .unwrap();
     fs::write(
@@ -88,12 +88,12 @@ version = "{ver}"
     fs::create_dir_all(dir.path().join("docs")).unwrap();
     fs::write(
         dir.path().join("docs/agent-native-standard.md"),
-        "Standard version: `0.9.0`\n",
+        "Standard version: `0.10.0`\n",
     )
     .unwrap();
     fs::write(
         dir.path().join("agent/JANKURAI_STANDARD.md"),
-        "Standard version: `0.9.0`\n",
+        "Standard version: `0.10.0`\n",
     )
     .unwrap();
     fs::create_dir_all(dir.path().join("packages/ux-qa")).unwrap();
