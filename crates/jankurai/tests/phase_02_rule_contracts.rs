@@ -205,7 +205,7 @@ fn confidence_policy_is_consistent_with_severity() {
 
 #[test]
 fn rule_count_matches_expected() {
-    assert_eq!(rules::all().len(), 44, "Expected exactly 44 stable rules");
+    assert_eq!(rules::all().len(), 45, "Expected exactly 45 stable rules");
 }
 
 #[test]

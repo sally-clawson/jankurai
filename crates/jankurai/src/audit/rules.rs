@@ -953,6 +953,34 @@ pub const RULES: &[RuleSpec] = &[
         cap_key: Some("secret-like-content-detected"),
         confidence_policy: ConfidencePolicy::High,
     },
+    // HLT-048 lands per mobile_app_support_plan.md sec 10 sub-commit 4f. Fires
+    // when React Native >= 0.82 is declared in `package.json` AND either
+    // `newArchEnabled` is false (or unset) in `app.json`, or Hermes is not
+    // the active JS engine (`expo.jsEngine != "hermes"` / missing). Per sec 3
+    // the rule ships at `hardness: soft, confidence: high` — `severity:
+    // "medium"` drives `hardness_for_severity` ⇒ "soft", and the explicit
+    // `confidence_policy: ConfidencePolicy::High` overrides the
+    // severity-derived confidence per `FindingBuilder::add_with_rule`.
+    RuleSpec {
+        id: "HLT-048-MOBILE-NATIVE-ARCH",
+        name: "React Native legacy architecture or non-Hermes JS engine on RN >= 0.82",
+        category: "security",
+        tlr: "Security, secrets, agency",
+        lane: "fast",
+        docs_url: "docs/BAD_RN.md",
+        owner_hint: "@neverhuman",
+        evidence_kind: "repository-scan",
+        severity: "medium",
+        repairable: true,
+        repair_eligibility: RepairEligibility::AgentAssisted,
+        repair_risk: RepairRisk::Medium,
+        repair_reason:
+            "flipping `newArchEnabled` / `jsEngine` is mechanical but a downstream rebuild + smoke is required before merge",
+        status: RuleStatus::Stable,
+        standard_section: "Mobile Native Architecture",
+        cap_key: None,
+        confidence_policy: ConfidencePolicy::High,
+    },
 ];
 
 pub fn all() -> &'static [RuleSpec] {

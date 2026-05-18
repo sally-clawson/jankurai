@@ -213,6 +213,10 @@
       "command": "cargo test -p jankurai --test conformance_smoke",
       "purpose": "verify the §6.2 mobile-monorepo-hl3-pass-minimal fixture (apps/mobile/ react-native + apps/mobile/ios/ + apps/mobile/android/) asserts the §6.1 MobileSurface sub-root auto-detect works without --mobile-root and emits zero HLT-044..HLT-051 findings; owned by @neverhuman (Jankurai maintainer handle)"
     },
+    "conformance/fixtures/mobile-native-arch-fail/": {
+      "command": "cargo test -p jankurai --test mobile_bad_behavior",
+      "purpose": "verify the §6.2 mobile-native-arch-fail fixture (RN >= 0.82 monorepo with app.json declaring newArchEnabled=false and jsEngine=jsc) emits exactly one HLT-048-MOBILE-NATIVE-ARCH finding under the has_rn surface gate per sec 6.1 line 800; owned by @neverhuman (Jankurai maintainer handle)"
+    },
     "conformance/fixtures/mobile-secrets-fail/": {
       "command": "cargo test -p jankurai --test mobile_bad_behavior",
       "purpose": "verify the §6.2 mobile-secrets-fail fixture (RN-bare layout with a secret-pattern literal in src/screens/) emits exactly one HLT-044-MOBILE-SECRETS finding and zero HLT-010-SECRET-SPRAWL findings per the sec 6.1 non-doubling contract; owned by @neverhuman (Jankurai maintainer handle)"
@@ -232,6 +236,10 @@
     "conformance/expected/mobile-monorepo-hl3-pass-minimal.repo-score.json": {
       "command": "cargo test -p jankurai --test conformance_smoke",
       "purpose": "verify the §6.2 mobile-monorepo-hl3-pass-minimal expected repo-score JSON pins the apps/mobile sub-root auto-detect contract (no --mobile-root flag) and zero-HLT-044..HLT-051; owned by @neverhuman (Jankurai maintainer handle)"
+    },
+    "conformance/expected/mobile-native-arch-fail.repo-score.json": {
+      "command": "cargo test -p jankurai --test conformance_runner",
+      "purpose": "verify the §6.2 mobile-native-arch-fail expected repo-score JSON locks the primary_rule_id=HLT-048-MOBILE-NATIVE-ARCH + block audit decision per the sec 3 hardness/confidence row; owned by @neverhuman (Jankurai maintainer handle)"
     },
     "conformance/expected/mobile-secrets-fail.repo-score.json": {
       "command": "cargo test -p jankurai --test conformance_runner",
