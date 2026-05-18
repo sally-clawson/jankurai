@@ -377,6 +377,10 @@
       "command": "cargo test -p jankurai --test schema_contracts jankurai_baselines_currently_seeded_inert",
       "purpose": "verify the seeded Android bundle-size baseline ships with the v1 inert convention (not_applicable=true, total_bytes=0, top_modules=[]) per mobile_app_support_plan.md sec 6.5; deletable in one line the day a real mobile app is added to this repo; owned by @neverhuman (Jankurai maintainer handle)"
     },
+    "agent/baselines/README.md": {
+      "command": "cargo test -p jankurai --test mobile_bad_behavior hlt049_not_applicable_flag_is_load_bearing",
+      "purpose": "verify the agent/baselines/README.md documents the bundle-size baseline shape, not_applicable=true skip-silent semantics, --current-bundle-size CLI flag contract, and the seeding convention per mobile_app_support_plan.md sec 6.5 lines 1267-1268 + sec 6.6; the load-bearing 4-row delta test (hlt049_not_applicable_flag_is_load_bearing) pins the runtime contract this README documents; owned by @neverhuman (Jankurai maintainer handle)"
+    },
     "agent/mobile-permissions.toml": {
       "command": "cargo test -p jankurai --test schema_contracts mobile_permissions_schema_parses_and_fixture_validates",
       "purpose": "verify the v1 empty mobile-permissions.toml carries schema_version + empty permission array and structurally validates against schemas/mobile-permissions.schema.json (real-repo validation extension per mobile_app_support_plan.md sec 6.6); owned by @neverhuman (Jankurai maintainer handle)"

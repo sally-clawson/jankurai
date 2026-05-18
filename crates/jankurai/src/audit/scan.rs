@@ -2237,6 +2237,7 @@ mod tests {
             self_audit: false,
             boundary_reclassifications: vec![],
             copy_code: None,
+            current_bundle_size: Default::default(),
         }
     }
 

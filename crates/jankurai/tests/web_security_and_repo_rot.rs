@@ -79,6 +79,7 @@ fn ctx_with_files(files: Vec<FileInfo>) -> jankurai::audit::helpers::AuditContex
         self_audit: false,
         boundary_reclassifications: vec![],
         copy_code: None,
+        current_bundle_size: Default::default(),
     }
 }
 

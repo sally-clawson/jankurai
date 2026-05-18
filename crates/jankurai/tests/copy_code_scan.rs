@@ -70,6 +70,7 @@ fn shape_score(files: Vec<FileInfo>, report: Option<copy_code::CopyCodeReport>) 
         self_audit: false,
         boundary_reclassifications: vec![],
         copy_code: report,
+        current_bundle_size: Default::default(),
     };
     analyzers::shape::analyze(&ctx).score
 }

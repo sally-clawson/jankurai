@@ -116,6 +116,33 @@ fn findings_for(repo: &Path, rule_id: &str) -> Vec<Finding> {
         .collect()
 }
 
+/// Variant of [`findings_for`] that threads a `--current-bundle-size`
+/// override map through `AuditOptions` per
+/// `docs/decisions/mobile_app_support_plan.md` sec 6.5. Used by the
+/// 4-row delta test (`hlt049_not_applicable_flag_is_load_bearing`)
+/// which exercises the override path explicitly.
+fn findings_for_with_bundle_overrides(
+    repo: &Path,
+    rule_id: &str,
+    current_bundle_size: std::collections::BTreeMap<String, PathBuf>,
+) -> Vec<Finding> {
+    audit::run_audit_with_options(
+        repo,
+        &[],
+        audit::AuditOptions {
+            self_audit: false,
+            proof_receipts: None,
+            changed_fast: false,
+            current_bundle_size,
+        },
+    )
+    .unwrap()
+    .findings
+    .into_iter()
+    .filter(|finding| finding.rule_id.as_deref() == Some(rule_id))
+    .collect()
+}
+
 #[test]
 fn registered_mobile_ids_is_sorted() {
     // Per sec 10.1 lines 3268-3279, `REGISTERED_MOBILE_IDS` must stay in
@@ -2090,6 +2117,180 @@ fn hlt049_mobile_bundle_size_risky_fixtures_emit_hlt049_findings_android() {
                 .any(|line| line == "delta_bytes: 500000"),
             "evidence must carry the delta_bytes for reviewer-readable diff: {:?}",
             finding.evidence
+        );
+    }
+}
+
+/// Write a captured-bundle file at an arbitrary path under `repo`.
+/// Mirrors `write_bundle_size_current` but lets the test choose the
+/// path so the `--current-bundle-size <PATH>` override branch can
+/// point at a non-default location (per sec 6.5 lines 1128-1148).
+fn write_bundle_size_captured_at(
+    repo: &Path,
+    rel: &str,
+    platform: &str,
+    total_bytes: u64,
+    not_applicable: bool,
+) {
+    let body = serde_json::json!({
+        "schema_version": "1.0.0",
+        "platform": platform,
+        "captured_at": "2026-05-17T10:00:00Z",
+        "total_bytes": total_bytes,
+        "top_modules": [],
+        "not_applicable": not_applicable,
+    });
+    write(
+        &repo.join(rel),
+        &serde_json::to_string_pretty(&body).unwrap(),
+    );
+}
+
+#[test]
+fn hlt049_not_applicable_flag_is_load_bearing() {
+    // §6.6 `hlt049_not_applicable_flag_is_load_bearing` — the 4-row
+    // delta test pinned by `docs/decisions/mobile_app_support_plan.md`
+    // sec 6.6 lines 1578-1619. Runs the iOS and Android halves as
+    // **independent audit invocations** against separate single-baseline
+    // fixtures (sec 6.6 lines 1611-1619) so the per-platform finding
+    // count stays unambiguous: row 1 asserts ≥ 1 finding for the
+    // platform under test and the other platform skip-silents
+    // throughout.
+    //
+    // The four rows per platform — keyed on the `not_applicable` flag
+    // and current-file presence — are the **load-bearing contract**
+    // for the `--current-bundle-size` flag and the `not_applicable`
+    // field. A single "silent with flag on" assertion could pass for
+    // the wrong reason (detector broken everywhere, fixture baseline
+    // path mis-wired); the delta across the four rows is what proves
+    // the flag and field are doing real work.
+    //
+    // Rows (per platform):
+    //   1. baseline `not_applicable=false` + current present and
+    //      regressing — assert ≥ 1 HLT-049 finding fires.
+    //   2. baseline `not_applicable=true`  + current present and
+    //      regressing — assert zero HLT-049 findings (the
+    //      `not_applicable` flag short-circuits regardless of
+    //      current).
+    //   3. baseline `not_applicable=false` + current absent (flag
+    //      points at a non-existent path) — per sec 6.5 absent-
+    //      current rule, skip silently: zero HLT-049 findings.
+    //   4. baseline file absent entirely — per sec 6.5 absent-
+    //      baseline rule, skip silently: zero HLT-049 findings.
+    for platform in ["ios", "android"] {
+        // ---- Row 1: regressing baseline + regressing current, flag on ----
+        let repo = tempdir().unwrap();
+        rn_bare_layout(repo.path());
+        write_bundle_size_baseline(repo.path(), platform, 1_000_000, /* not_applicable */ false);
+        let captured_rel = format!("conformance/captured/{platform}-row1.json");
+        write_bundle_size_captured_at(
+            repo.path(),
+            &captured_rel,
+            platform,
+            1_500_000,
+            /* not_applicable */ false,
+        );
+        let mut overrides = std::collections::BTreeMap::new();
+        overrides.insert(platform.to_string(), PathBuf::from(&captured_rel));
+        let row1 = findings_for_with_bundle_overrides(
+            repo.path(),
+            "HLT-049-MOBILE-BUNDLE-SIZE",
+            overrides,
+        );
+        assert!(
+            !row1.is_empty(),
+            "row 1 ({platform}, baseline not_applicable=false, regressing current via --current-bundle-size): expected >= 1 HLT-049 finding, got {row1:?}"
+        );
+        for finding in &row1 {
+            assert!(
+                finding
+                    .evidence
+                    .iter()
+                    .any(|line| line == &format!("platform: {platform}")),
+                "row 1 ({platform}): every HLT-049 finding here must be {platform}-platform; got {:?}",
+                finding.evidence
+            );
+        }
+
+        // ---- Row 2: baseline not_applicable=true + regressing current ----
+        // Same fixture shape as row 1, but with the baseline's
+        // `not_applicable` flipped to true. Per sec 6.5 the
+        // `not_applicable: true` flag short-circuits the comparison
+        // regardless of how big the current measurement is.
+        let repo = tempdir().unwrap();
+        rn_bare_layout(repo.path());
+        write_bundle_size_baseline(repo.path(), platform, 1_000_000, /* not_applicable */ true);
+        let captured_rel = format!("conformance/captured/{platform}-row2.json");
+        write_bundle_size_captured_at(
+            repo.path(),
+            &captured_rel,
+            platform,
+            1_500_000,
+            /* not_applicable */ false,
+        );
+        let mut overrides = std::collections::BTreeMap::new();
+        overrides.insert(platform.to_string(), PathBuf::from(&captured_rel));
+        let row2 = findings_for_with_bundle_overrides(
+            repo.path(),
+            "HLT-049-MOBILE-BUNDLE-SIZE",
+            overrides,
+        );
+        assert!(
+            row2.is_empty(),
+            "row 2 ({platform}, baseline not_applicable=true): expected zero HLT-049 findings (not_applicable short-circuits the comparison), got {row2:?}"
+        );
+
+        // ---- Row 3: regressing baseline + current absent via flag ----
+        // Per sec 6.5 lines 1163-1169: an absent-at-resolved-path
+        // current file (whether the path came from the override flag
+        // or the canonical default) is a silent skip. This row points
+        // `--current-bundle-size` at a path that **does not exist**
+        // on disk; the detector must skip-silent for that platform.
+        let repo = tempdir().unwrap();
+        rn_bare_layout(repo.path());
+        write_bundle_size_baseline(repo.path(), platform, 1_000_000, /* not_applicable */ false);
+        let captured_rel = format!("conformance/captured/{platform}-row3-does-not-exist.json");
+        // Intentionally do NOT create the file at `captured_rel`.
+        let mut overrides = std::collections::BTreeMap::new();
+        overrides.insert(platform.to_string(), PathBuf::from(&captured_rel));
+        let row3 = findings_for_with_bundle_overrides(
+            repo.path(),
+            "HLT-049-MOBILE-BUNDLE-SIZE",
+            overrides,
+        );
+        assert!(
+            row3.is_empty(),
+            "row 3 ({platform}, --current-bundle-size at non-existent path): expected zero HLT-049 findings (silent skip per sec 6.5 absent-current rule), got {row3:?}"
+        );
+
+        // ---- Row 4: baseline absent entirely ----
+        // Per sec 6.5 the absent-baseline rule is identical to the
+        // absent-current rule: skip silently for that platform. No
+        // error, no advisory. This row leaves the baseline file
+        // unwritten (and still passes a current-bundle-size override
+        // pointing at a real regressing current file) — the detector
+        // must short-circuit on the missing baseline before it even
+        // looks at the current side.
+        let repo = tempdir().unwrap();
+        rn_bare_layout(repo.path());
+        let captured_rel = format!("conformance/captured/{platform}-row4.json");
+        write_bundle_size_captured_at(
+            repo.path(),
+            &captured_rel,
+            platform,
+            1_500_000,
+            /* not_applicable */ false,
+        );
+        let mut overrides = std::collections::BTreeMap::new();
+        overrides.insert(platform.to_string(), PathBuf::from(&captured_rel));
+        let row4 = findings_for_with_bundle_overrides(
+            repo.path(),
+            "HLT-049-MOBILE-BUNDLE-SIZE",
+            overrides,
+        );
+        assert!(
+            row4.is_empty(),
+            "row 4 ({platform}, baseline file absent entirely): expected zero HLT-049 findings (silent skip per sec 6.5 absent-baseline rule), got {row4:?}"
         );
     }
 }

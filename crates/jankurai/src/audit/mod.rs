@@ -49,6 +49,14 @@ pub struct AuditOptions {
     pub self_audit: bool,
     pub proof_receipts: Option<String>,
     pub changed_fast: bool,
+    /// Per-platform `--current-bundle-size <PATH>` overrides per
+    /// `docs/decisions/mobile_app_support_plan.md` sec 6.5. Maps the
+    /// platform value parsed from each supplied JSON file (`"ios"` or
+    /// `"android"`) to the override path. Duplicate platforms are
+    /// rejected at CLI parse time (before this option is constructed)
+    /// with a clear error message; this map is guaranteed to have at
+    /// most one entry per platform.
+    pub current_bundle_size: std::collections::BTreeMap<String, PathBuf>,
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -134,6 +142,7 @@ pub fn run_audit_timed_with_options(
         self_audit: options.self_audit,
         boundary_reclassifications: vec![],
         copy_code: None,
+        current_bundle_size: options.current_bundle_size.clone(),
     };
     let boundary_reclassifications = boundary_reclassification::evaluate(&base_ctx);
     let copy_code = copy_code::scan_files(
