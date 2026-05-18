@@ -1,6 +1,6 @@
 # jankurai Agent-Native Repository Standard
 
-Standard version: `0.9.0`
+Standard version: `0.10.0`
 Published: `2026-05-12`
 Paper: `Jankurai: A Versioned Repository Conformance Standard for Trustworthy AI-Assisted Merge`
 Public thesis line: `No proof, no merge; no receipt, no trust.`
