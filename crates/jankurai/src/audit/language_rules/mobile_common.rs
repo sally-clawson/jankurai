@@ -109,9 +109,9 @@ const NEVER_CANDIDATE_DIRS: &[&str] = &[
 ///       - `<d>/android/` exists.
 ///       - `<d>/app.json` exists and parses to JSON with a top-level
 ///         `expo` object.
-///    Excluded: dot-prefixed directories and the `NEVER_CANDIDATE_DIRS`
-///    list. Exactly-one candidate → use it; zero-or-multiple → fall
-///    back to the repo root and emit a one-line stderr advisory.
+///         Excluded: dot-prefixed directories and the `NEVER_CANDIDATE_DIRS`
+///         list. Exactly-one candidate → use it; zero-or-multiple → fall
+///         back to the repo root and emit a one-line stderr advisory.
 pub fn detect_mobile_surface(
     repo_root: &Path,
     cli_mobile_root: Option<&Path>,
