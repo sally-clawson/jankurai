@@ -1,0 +1,11 @@
+# HLT-050 v1 ships at `severity: medium / hardness: soft / confidence: medium`
+# per `docs/decisions/mobile_app_support_plan.md` sec 3 v1 downgrade. The
+# default audit-policy fail_on list (`["critical","high"]`) would not turn
+# a single medium finding into a block. This fixture overrides fail_on to
+# include `medium` so the seeded broken AASA file triggers the expected
+# `block` audit_decision. When §6.7 promotes HLT-050 to `severity: high`
+# (live CDN validation, appIDs-vs-bundle-ID match, cert fingerprints),
+# this override is removed and the default policy takes over.
+minimum_score = 0
+fail_on = ["critical", "high", "medium"]
+advisory_on = ["low"]

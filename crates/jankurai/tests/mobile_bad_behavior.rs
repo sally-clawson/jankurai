@@ -26,8 +26,11 @@ use tempfile::tempdir;
 /// against `mobile_*.rs::catalog()` does not pollute the library's
 /// public API surface for a test-only constant (sec 10.1 lines
 /// 3249-3266).
-pub const REGISTERED_MOBILE_IDS: &[&str] =
-    &["HLT-044-MOBILE-SECRETS", "HLT-045-MOBILE-PERMISSIONS"];
+pub const REGISTERED_MOBILE_IDS: &[&str] = &[
+    "HLT-044-MOBILE-SECRETS",
+    "HLT-045-MOBILE-PERMISSIONS",
+    "HLT-050-MOBILE-DEEPLINK-TRUST",
+];
 
 fn write(path: &Path, text: &str) {
     if let Some(parent) = path.parent() {
@@ -1230,5 +1233,231 @@ fn hlt045_expo_subcase_fires_on_app_json_with_cross_platform() {
             .any(|line| line == "manifest-key: /expo/android/permissions/0"),
         "Expo half evidence must carry the JSON-pointer manifest-key, got {:?}",
         only.evidence
+    );
+}
+
+// ---- HLT-050 deeplink-trust tests (sec 6.7 + bead jk-369.15 — 4.9a) -------
+//
+// Bead jk-369.15 (4.9a) lands the iOS half only: local
+// `apple-app-site-association` file presence + JSON parseability +
+// `applinks.details` required-key. v1 ships at `severity: medium`,
+// `hardness: soft`, `confidence: medium` per sec 3 v1 downgrade. The
+// Android half (`assetlinks.json`) lands in 4.9b (bead jk-i7k).
+//
+// Both halves return the canonical `HLT-050-MOBILE-DEEPLINK-TRUST`
+// rule_id — NOT split IDs like `HLT-050-IOS`. This is the no-split-IDs
+// contract guard per sec C catalog assertion.
+
+/// Write a broken AASA file under `<repo>/<rel_dir>/` with content that
+/// fails the v1 `applinks.details` required-key check. The file parses
+/// as JSON (so it survives check 1) but lacks the `applinks` top-level
+/// object — exercising the "missing-applinks" reason path.
+fn write_broken_aasa(repo: &Path, rel_dir: &str) {
+    write(
+        &repo.join(rel_dir).join("apple-app-site-association"),
+        // Parses cleanly but omits the `applinks.details` array Apple
+        // requires for Universal-Link verification.
+        r#"{"webcredentials": {"apps": ["TEAMID.com.example.fixture"]}}"#,
+    );
+}
+
+/// Write a valid AASA file declaring `applinks.details` with a non-empty
+/// array. Exercises the v1 safe near-miss: the file passes JSON parse +
+/// required-key checks, so HLT-050 must stay silent.
+fn write_valid_aasa(repo: &Path, rel_dir: &str) {
+    write(
+        &repo.join(rel_dir).join("apple-app-site-association"),
+        r#"{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["TEAMID.com.example.fixture"],
+        "components": [{"/": "/products/*"}]
+      }
+    ]
+  }
+}
+"#,
+    );
+}
+
+#[test]
+fn hlt050_ios_risky_fixture_emits_finding_with_canonical_rule_id() {
+    // §C `mobile_<rule>_risky_fixtures_emit_<HLT>_findings` row for
+    // HLT-050 iOS half. Fixture: monorepo-rn layout (so the iOS surface
+    // gate fires via `apps/mobile/ios/`) plus a broken AASA under the
+    // same iOS sub-root. Asserts: >= 1 HLT-050 finding fires, and every
+    // emitted finding carries the canonical rule_id
+    // `HLT-050-MOBILE-DEEPLINK-TRUST` (NOT split IDs like
+    // `HLT-050-IOS-MALFORMED`).
+    let repo = tempdir().unwrap();
+    monorepo_rn_layout(repo.path());
+    write_broken_aasa(repo.path(), "apps/mobile/ios");
+
+    let findings = findings_for(repo.path(), "HLT-050-MOBILE-DEEPLINK-TRUST");
+    assert!(
+        !findings.is_empty(),
+        "expected >= 1 HLT-050 finding for broken AASA fixture, got {findings:?}"
+    );
+    for finding in &findings {
+        // Canonical check_id contract — no split IDs per sec C.
+        assert_eq!(
+            finding.rule_id.as_deref(),
+            Some("HLT-050-MOBILE-DEEPLINK-TRUST"),
+            "HLT-050 findings must carry the canonical rule_id (no split IDs), got {finding:?}"
+        );
+        assert_eq!(
+            finding.check_id, "HLT-050-MOBILE-DEEPLINK-TRUST:security",
+            "check_id should encode the canonical rule and category"
+        );
+        // §3 v1 downgrade: presence-only detector ships at medium /
+        // soft / medium until §6.7 validity contract lands. The
+        // FindingBuilder derives hardness from severity, so a
+        // regression that bumps severity to "high" would flip
+        // hardness to "hard" and trip this assertion.
+        assert_eq!(
+            finding.severity, "medium",
+            "HLT-050 v1 ships at severity medium per sec 3 downgrade"
+        );
+        assert_eq!(
+            finding.hardness, "soft",
+            "HLT-050 v1 ships at hardness soft per sec 3 downgrade"
+        );
+        assert_eq!(
+            finding.confidence, "medium",
+            "HLT-050 v1 ships at confidence medium per sec 3 downgrade"
+        );
+    }
+}
+
+#[test]
+fn hlt050_ios_safe_near_miss_with_valid_aasa_emits_zero_findings() {
+    // §C `mobile_<rule>_safe_variant_with_near_miss_emits_no_<HLT>_findings`
+    // row for HLT-050 iOS half. Fixture: valid AASA declaring
+    // `applinks.details` with a non-empty array. The v1 detector must
+    // stay silent — JSON parse passes, required-key check passes.
+    let repo = tempdir().unwrap();
+    monorepo_rn_layout(repo.path());
+    write_valid_aasa(repo.path(), "apps/mobile/ios");
+
+    let findings = findings_for(repo.path(), "HLT-050-MOBILE-DEEPLINK-TRUST");
+    assert!(
+        findings.is_empty(),
+        "expected zero HLT-050 findings on valid-AASA near-miss fixture, got {findings:?}"
+    );
+}
+
+#[test]
+fn hlt050_ios_subcase_fires_on_ios_only_fixture_with_mobile_platform_ios() {
+    // §C `mobile_findings_set_mobile_platform_when_applicable` row for
+    // HLT-050 iOS half ⇒ `mobile_platform: "ios"`. Fixture: an iOS-only
+    // surface (no `android/`, no Expo `app.json`) so only the iOS half
+    // can possibly fire — guarantees the mobile_platform assertion is
+    // unambiguous. The Android half (`assetlinks.json`) of HLT-050
+    // lands in 4.9b (bead jk-i7k) and is **not** exercised here.
+    //
+    // This test is also the **first JsonPointer consumer of
+    // `RedactedEvidence::ManifestKey` in `mobile_ios.rs`** — the
+    // evidence pointer is RFC 6901 (`/applinks/details`) validated
+    // through `FindingBuilder::evidence_redacted` before emission.
+    let repo = tempdir().unwrap();
+    // Bare iOS-only layout: just `ios/` with an Info.plist (no package.json,
+    // no android/, no app.json). MobileSurface gates the iOS half on
+    // `has_ios_target` alone, so this surface satisfies it.
+    fs::create_dir_all(repo.path().join("ios")).unwrap();
+    write(
+        &repo.path().join("ios/Info.plist"),
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict/></plist>\n",
+    );
+    write_broken_aasa(repo.path(), "ios");
+
+    let findings = findings_for(repo.path(), "HLT-050-MOBILE-DEEPLINK-TRUST");
+    assert_eq!(
+        findings.len(),
+        1,
+        "expected exactly one HLT-050 finding from the iOS-only fixture, got {findings:?}"
+    );
+    let only = &findings[0];
+    assert_eq!(
+        only.rule_id.as_deref(),
+        Some("HLT-050-MOBILE-DEEPLINK-TRUST")
+    );
+    assert_eq!(only.path, "ios/apple-app-site-association");
+    assert!(
+        only.evidence
+            .iter()
+            .any(|line| line == "mobile_platform: ios"),
+        "iOS half must carry mobile_platform: ios evidence label, got {:?}",
+        only.evidence
+    );
+    // Evidence pointer is an RFC 6901 JSON Pointer naming the missing
+    // `applinks.details` array (the broken-AASA fixture omits the
+    // top-level `applinks` object, so the pointer is `/applinks`).
+    assert!(
+        only.evidence
+            .iter()
+            .any(|line| line == "manifest-key: /applinks"),
+        "iOS half evidence must carry the JSON-pointer manifest-key for the missing applinks object, got {:?}",
+        only.evidence
+    );
+    // The detector tags each finding with a `reason:` label so adopters
+    // can route by failure mode without re-parsing the file. The
+    // broken-AASA fixture omits the `applinks` top-level object →
+    // `reason: missing-applinks`.
+    assert!(
+        only.evidence
+            .iter()
+            .any(|line| line == "reason: missing-applinks"),
+        "iOS half evidence must carry the failure-mode `reason:` label, got {:?}",
+        only.evidence
+    );
+}
+
+#[test]
+fn hlt050_uses_canonical_check_id_for_ios_half() {
+    // §C catalog assertion: the iOS half of HLT-050 returns the
+    // **canonical** `HLT-050-MOBILE-DEEPLINK-TRUST` rule_id. A
+    // regression that introduces split IDs like `HLT-050-IOS` (or
+    // `HLT-050-IOS-MALFORMED-JSON`) would immediately fail this test.
+    //
+    // The assertion is also the no-split-IDs contract guard for the
+    // pre-4.9b state of the codebase: at this commit only the iOS
+    // half exists, so we can pin the literal canonical rule_id
+    // without worrying about the Android half emitting either a
+    // canonical or a split ID.
+    let repo = tempdir().unwrap();
+    monorepo_rn_layout(repo.path());
+    write_broken_aasa(repo.path(), "apps/mobile/ios");
+
+    let findings = findings_for(repo.path(), "HLT-050-MOBILE-DEEPLINK-TRUST");
+    let first = findings
+        .first()
+        .expect("expected one HLT-050 finding for the iOS half fixture");
+    // Pinning the literal string is intentional: this is the
+    // no-split-IDs contract guard. A regression that introduces split
+    // rule_id would surface as `HLT-050-IOS-*` or similar.
+    assert_eq!(
+        first.rule_id.as_deref(),
+        Some("HLT-050-MOBILE-DEEPLINK-TRUST"),
+        "iOS half must emit the canonical HLT-050 rule_id literal — no split IDs"
+    );
+    assert_eq!(
+        first.check_id, "HLT-050-MOBILE-DEEPLINK-TRUST:security",
+        "check_id must encode the canonical rule and category"
+    );
+    // Cross-check: the rule_id in the catalog union also points at the
+    // canonical hlt_rule_id (the language-rules catalog could in
+    // principle drift independently of the emitted finding's rule_id).
+    let catalog_ids: Vec<&'static str> = mobile_ios::catalog()
+        .iter()
+        .map(|rule| rule.hlt_rule_id)
+        .collect();
+    assert!(
+        catalog_ids.contains(&"HLT-050-MOBILE-DEEPLINK-TRUST"),
+        "mobile_ios::catalog() must contain the canonical HLT-050 hlt_rule_id, got {catalog_ids:?}"
+    );
+    assert!(
+        !catalog_ids.iter().any(|id| id.starts_with("HLT-050-IOS")),
+        "mobile_ios::catalog() must NOT contain split-ID variants like HLT-050-IOS, got {catalog_ids:?}"
     );
 }

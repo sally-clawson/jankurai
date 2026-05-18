@@ -1,0 +1,9 @@
+{
+  "workspace": "mobile-deeplink-trust-fail",
+  "tests": {
+    "apps/": {
+      "command": "cargo check -p fixture",
+      "purpose": "fixture fast lane"
+    }
+  }
+}
