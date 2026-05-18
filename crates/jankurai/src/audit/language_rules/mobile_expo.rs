@@ -69,7 +69,7 @@ pub fn catalog() -> &'static [LanguageRule] {
 /// Pointers are RFC 6901 JSON Pointers, validated by
 /// [`FindingBuilder::evidence_redacted`].
 pub fn findings(ctx: &AuditContext) -> Vec<LanguageFinding> {
-    let surface = detect_mobile_surface(&ctx.root, None);
+    let surface = detect_mobile_surface(&ctx.root, ctx.cli_mobile_root.as_deref());
     if !(surface.has_expo_managed || surface.has_expo_bare) {
         return Vec::new();
     }

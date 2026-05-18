@@ -159,7 +159,7 @@ fn findings_hlt048(ctx: &AuditContext) -> Vec<LanguageFinding> {
     // Required-field gate: `has_rn` must be true. `detect_mobile_surface`
     // already does the empirical read against `package.json`; we reuse
     // it so the gating semantics match HLT-044/047 exactly.
-    let surface = detect_mobile_surface(&ctx.root, None);
+    let surface = detect_mobile_surface(&ctx.root, ctx.cli_mobile_root.as_deref());
     if !surface.has_rn {
         return Vec::new();
     }
@@ -254,7 +254,7 @@ fn findings_hlt048(ctx: &AuditContext) -> Vec<LanguageFinding> {
 /// captured because it can carry copy or PII that does not belong in the
 /// audit artifact.
 fn findings_hlt051(ctx: &AuditContext) -> Vec<LanguageFinding> {
-    let surface = detect_mobile_surface(&ctx.root, None);
+    let surface = detect_mobile_surface(&ctx.root, ctx.cli_mobile_root.as_deref());
     if !surface.has_rn {
         return Vec::new();
     }

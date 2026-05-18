@@ -154,6 +154,7 @@ fn run_fixture(
             proof_receipts: proof_receipts.clone(),
             changed_fast: false,
             current_bundle_size: Default::default(),
+            cli_mobile_root: None,
         },
     )
     .with_context(|| format!("audit fixture {}", manifest.fixture_id))?;

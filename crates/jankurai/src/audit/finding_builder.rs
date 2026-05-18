@@ -639,6 +639,7 @@ mod tests {
             boundary_reclassifications: vec![],
             copy_code: None,
             current_bundle_size: Default::default(),
+            cli_mobile_root: None,
         }
     }
 

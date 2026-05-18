@@ -170,7 +170,7 @@ pub fn catalog() -> &'static [LanguageRule] {
 /// HLT-050 iOS half (apple-app-site-association validity scan) against
 /// the audit context.
 pub fn findings(ctx: &AuditContext) -> Vec<LanguageFinding> {
-    let surface = detect_mobile_surface(&ctx.root, None);
+    let surface = detect_mobile_surface(&ctx.root, ctx.cli_mobile_root.as_deref());
     if !surface.has_ios_target {
         return Vec::new();
     }
@@ -273,7 +273,7 @@ fn hlt045_findings(ctx: &AuditContext) -> Vec<LanguageFinding> {
 /// treat as sensitive. The pointer is the stable identifier the audit
 /// artifact pivots on.
 pub fn findings_hlt050(ctx: &AuditContext) -> Vec<LanguageFinding> {
-    let surface = detect_mobile_surface(&ctx.root, None);
+    let surface = detect_mobile_surface(&ctx.root, ctx.cli_mobile_root.as_deref());
     if !surface.has_ios_target {
         return Vec::new();
     }
