@@ -9,7 +9,10 @@
 //! because an isolated in-memory `AuditContext` may not load HLT-010's
 //! catalog entries (sec 6.6 §D explicit rationale).
 
-use jankurai::audit::{self, language_rules::mobile_common};
+use jankurai::audit::{
+    self,
+    language_rules::{mobile_android, mobile_common, mobile_expo, mobile_ios},
+};
 use jankurai::model::Finding;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -23,7 +26,8 @@ use tempfile::tempdir;
 /// against `mobile_*.rs::catalog()` does not pollute the library's
 /// public API surface for a test-only constant (sec 10.1 lines
 /// 3249-3266).
-pub const REGISTERED_MOBILE_IDS: &[&str] = &["HLT-044-MOBILE-SECRETS"];
+pub const REGISTERED_MOBILE_IDS: &[&str] =
+    &["HLT-044-MOBILE-SECRETS", "HLT-045-MOBILE-PERMISSIONS"];
 
 fn write(path: &Path, text: &str) {
     if let Some(parent) = path.parent() {
@@ -123,14 +127,23 @@ fn registered_mobile_ids_is_sorted() {
 #[test]
 fn mobile_catalog_entries_reference_stable_hlt_rules() {
     // Per sec 6.6 §C `mobile_catalog_entries_reference_stable_hlt_rules`:
-    // the union of `hlt_rule_id` across `mobile_common::catalog()` (and,
-    // mid-branch, `mobile_rn`/`mobile_ios`/`mobile_android` once they
-    // start carrying entries) must equal `REGISTERED_MOBILE_IDS` exactly.
-    // At sub-commit 4b only `mobile_common::catalog()` ships the HLT-044
-    // entry.
+    // the union of `hlt_rule_id` across every mobile_* catalog must equal
+    // `REGISTERED_MOBILE_IDS` exactly. At bead jk-369.7 (4.3a) HLT-044 ships
+    // in `mobile_common::catalog()` and HLT-045 ships across three module
+    // halves (`mobile_ios` / `mobile_android` / `mobile_expo`) all sharing
+    // the canonical `HLT-045-MOBILE-PERMISSIONS` hlt_rule_id.
     use std::collections::BTreeSet;
     let mut union: BTreeSet<&'static str> = BTreeSet::new();
     for rule in mobile_common::catalog() {
+        union.insert(rule.hlt_rule_id);
+    }
+    for rule in mobile_ios::catalog() {
+        union.insert(rule.hlt_rule_id);
+    }
+    for rule in mobile_android::catalog() {
+        union.insert(rule.hlt_rule_id);
+    }
+    for rule in mobile_expo::catalog() {
         union.insert(rule.hlt_rule_id);
     }
     let expected: BTreeSet<&'static str> = REGISTERED_MOBILE_IDS.iter().copied().collect();
@@ -877,5 +890,345 @@ fn hlt044_allowlist_absent_file_emits_no_findings() {
     assert!(
         governance.is_empty(),
         "expected zero allowlist governance findings when file is absent, got {governance:?}"
+    );
+}
+
+// ---- HLT-045 missing-justification tests (sec 6.3 + bead jk-369.7) --------
+//
+// Bead jk-369.7 (4.3a) lands the **missing-justification mode only**. Modes
+// overdue / unknown-owner / owner-map-absent advisory + HLT-003 composition
+// are deferred to 4.3b (jk-blv) and tested there.
+//
+// All three module halves (iOS / Android / Expo `app.json`) emit findings
+// under the canonical `HLT-045-MOBILE-PERMISSIONS` rule_id — NOT split IDs.
+
+/// Write an Info.plist declaring a single permission key.
+fn write_info_plist_with_permission(repo: &Path, rel_dir: &str, key: &str, value: &str) {
+    let plist = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key>
+  <string>com.example.app</string>
+  <key>{key}</key>
+  <string>{value}</string>
+</dict>
+</plist>
+"#,
+    );
+    write(&repo.join(rel_dir).join("Info.plist"), &plist);
+}
+
+/// Write an AndroidManifest.xml declaring a single `<uses-permission>`.
+fn write_android_manifest_with_permission(repo: &Path, rel_dir: &str, permission: &str) {
+    let xml = format!(
+        r#"<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.example.app">
+    <uses-permission android:name="{permission}"/>
+    <application/>
+</manifest>
+"#,
+    );
+    write(&repo.join(rel_dir).join("AndroidManifest.xml"), &xml);
+}
+
+/// iOS-only fixture: `ios/` plus an Info.plist declaring an iOS-canonical
+/// `expo.ios.bundleIdentifier` so the Expo half stays silent. No `android/`
+/// directory, no app.json — guarantees only the iOS surface predicate is
+/// true.
+fn ios_only_layout_with_permission(repo: &Path, ios_key: &str) {
+    fs::create_dir_all(repo.join("ios")).unwrap();
+    write_info_plist_with_permission(repo, "ios", ios_key, "fixture description");
+    // Pure iOS — no package.json/react-native, no Expo app.json.
+}
+
+/// Android-only fixture: `android/` plus an AndroidManifest.xml declaring
+/// a uses-permission. No `ios/`, no app.json.
+fn android_only_layout_with_permission(repo: &Path, android_perm: &str) {
+    fs::create_dir_all(repo.join("android")).unwrap();
+    write_android_manifest_with_permission(repo, "android", android_perm);
+}
+
+/// Expo-managed fixture: app.json declares both `expo.ios.bundleIdentifier`
+/// and `expo.android.package` (so both target predicates are satisfied via
+/// the Expo bundle/package declarations alone — no native dirs needed).
+fn expo_managed_layout_with_permission(repo: &Path, expo_android_perm: &str) {
+    let app_json = format!(
+        r#"{{
+  "expo": {{
+    "name": "fixture",
+    "slug": "fixture",
+    "ios": {{
+      "bundleIdentifier": "com.example.fixture"
+    }},
+    "android": {{
+      "package": "com.example.fixture",
+      "permissions": ["{expo_android_perm}"]
+    }}
+  }}
+}}
+"#,
+    );
+    write(&repo.join("app.json"), &app_json);
+}
+
+/// Write a `[[permission]]` stanza for every (platform, key) pair in
+/// `stanzas`. `expires` is set far in the future so the 4.3b overdue mode
+/// (when it lands) cannot fire on these stanzas.
+fn write_mobile_permissions(repo: &Path, stanzas: &[(&str, &str)]) {
+    let mut text = String::from("schema_version = \"1.0.0\"\n");
+    for (platform, key) in stanzas {
+        text.push_str(&format!(
+            "\n[[permission]]\nplatform = \"{platform}\"\nkey = \"{key}\"\nowner = \"team-mobile\"\nreason = \"fixture justification\"\nproof_path = \"docs/profiles/expo-ts.md\"\nexpires = \"2099-12-31\"\n",
+        ));
+    }
+    write(&repo.join("agent/mobile-permissions.toml"), &text);
+}
+
+#[test]
+fn hlt045_risky_fixtures_emit_missing_justification_findings_with_canonical_check_id() {
+    // §C `mobile_<rule>_risky_fixtures_emit_<HLT>_findings` row for HLT-045.
+    // Combined with `hlt045_uses_canonical_check_id_across_all_three_surfaces`:
+    // each of the three surface halves (iOS Info.plist, Android
+    // AndroidManifest.xml, Expo app.json) fires HLT-045 with
+    // `rule_id == "HLT-045-MOBILE-PERMISSIONS"` — NOT a split ID like
+    // `HLT-045-IOS`/`HLT-045-ANDROID`/`HLT-045-EXPO`. This is the no-split-IDs
+    // contract guard per sec C catalog assertion.
+    //
+    // Fixture: monorepo-rn layout (so `MobileSurface::detect` sees both iOS
+    // and Android targets via `apps/mobile/{ios,android}/`) PLUS an Expo
+    // app.json at the repo root declaring an Expo permission. All three
+    // halves should emit, all carrying the canonical rule_id.
+    let repo = tempdir().unwrap();
+    monorepo_rn_layout(repo.path());
+    // No mobile-permissions.toml → every declared permission is missing
+    // its justification stanza.
+    write_info_plist_with_permission(
+        repo.path(),
+        "apps/mobile/ios",
+        "NSCameraUsageDescription",
+        "scan QR codes",
+    );
+    write_android_manifest_with_permission(
+        repo.path(),
+        "apps/mobile/android",
+        "android.permission.ACCESS_FINE_LOCATION",
+    );
+    // Place an Expo app.json under the auto-detected mobile sub-root
+    // (`apps/mobile/`) with a permission declared so the Expo half's
+    // surface gate fires (`has_expo_bare == true` once an `app.json`
+    // with an `expo` block sits next to the native dirs).
+    write(
+        &repo.path().join("apps/mobile/app.json"),
+        r#"{
+  "expo": {
+    "name": "fixture",
+    "slug": "fixture",
+    "ios": { "bundleIdentifier": "com.example.fixture" },
+    "android": {
+      "package": "com.example.fixture",
+      "permissions": ["android.permission.RECORD_AUDIO"]
+    }
+  }
+}
+"#,
+    );
+
+    let findings = findings_for(repo.path(), "HLT-045-MOBILE-PERMISSIONS");
+    assert!(
+        findings.len() >= 3,
+        "expected at least 3 HLT-045 findings (one per surface half), got {findings:?}"
+    );
+    // Canonical check_id contract: every finding's `rule_id` is the
+    // canonical literal — split IDs would surface as
+    // `HLT-045-IOS-*` / `HLT-045-ANDROID-*` etc.
+    for finding in &findings {
+        assert_eq!(
+            finding.rule_id.as_deref(),
+            Some("HLT-045-MOBILE-PERMISSIONS"),
+            "all HLT-045 findings must carry the canonical rule_id (no split IDs), got {finding:?}"
+        );
+        assert_eq!(
+            finding.check_id, "HLT-045-MOBILE-PERMISSIONS:security",
+            "check_id should encode the canonical rule and category"
+        );
+        assert!(
+            finding
+                .evidence
+                .iter()
+                .any(|line| line == "mode: missing-justification"),
+            "HLT-045 (4.3a) findings must carry mode: missing-justification evidence, got {:?}",
+            finding.evidence
+        );
+        // Severity floor for missing-justification mode per sec 6.3.
+        assert_eq!(finding.severity, "high");
+        assert_eq!(finding.hardness, "hard");
+    }
+}
+
+#[test]
+fn hlt045_safe_near_miss_with_valid_justification_emits_zero_findings() {
+    // §C `mobile_<rule>_safe_variant_with_near_miss_emits_no_<HLT>_findings`
+    // row for HLT-045. Each declared permission has a matching unexpired
+    // `[[permission]]` stanza in `agent/mobile-permissions.toml`. All three
+    // surface halves must stay silent.
+    let repo = tempdir().unwrap();
+    monorepo_rn_layout(repo.path());
+    write_info_plist_with_permission(
+        repo.path(),
+        "apps/mobile/ios",
+        "NSCameraUsageDescription",
+        "scan QR codes",
+    );
+    write_android_manifest_with_permission(
+        repo.path(),
+        "apps/mobile/android",
+        "android.permission.ACCESS_FINE_LOCATION",
+    );
+    // app.json sits under `apps/mobile/` so detect_mobile_surface (which
+    // auto-resolves the mobile sub-root to `apps/mobile/`) reads it for
+    // the `has_expo_bare` predicate.
+    write(
+        &repo.path().join("apps/mobile/app.json"),
+        r#"{
+  "expo": {
+    "name": "fixture",
+    "slug": "fixture",
+    "ios": { "bundleIdentifier": "com.example.fixture" },
+    "android": {
+      "package": "com.example.fixture",
+      "permissions": ["android.permission.RECORD_AUDIO"]
+    }
+  }
+}
+"#,
+    );
+    // All three declared permissions get a matching stanza with a
+    // far-future expiry. The 4.3a missing-justification mode must stay
+    // silent across every surface.
+    write_mobile_permissions(
+        repo.path(),
+        &[
+            ("ios", "NSCameraUsageDescription"),
+            ("android", "android.permission.ACCESS_FINE_LOCATION"),
+            ("expo", "android.permission.RECORD_AUDIO"),
+        ],
+    );
+
+    let findings = findings_for(repo.path(), "HLT-045-MOBILE-PERMISSIONS");
+    assert!(
+        findings.is_empty(),
+        "expected zero HLT-045 findings on fully-justified fixture, got {findings:?}"
+    );
+}
+
+#[test]
+fn hlt045_ios_subcase_fires_on_info_plist_only_fixture() {
+    // §C `mobile_findings_set_mobile_platform_when_applicable` row for
+    // HLT-045 iOS-manifest half ⇒ `mobile_platform: "ios"`. Fixture: an
+    // iOS-only surface (no `android/`, no Expo `app.json`) so only the
+    // iOS half fires — guarantees the assertion is unambiguous.
+    let repo = tempdir().unwrap();
+    ios_only_layout_with_permission(repo.path(), "NSLocationWhenInUseUsageDescription");
+
+    let findings = findings_for(repo.path(), "HLT-045-MOBILE-PERMISSIONS");
+    assert_eq!(
+        findings.len(),
+        1,
+        "expected exactly one HLT-045 finding from the iOS-only fixture, got {findings:?}"
+    );
+    let only = &findings[0];
+    assert_eq!(only.rule_id.as_deref(), Some("HLT-045-MOBILE-PERMISSIONS"));
+    assert_eq!(only.path, "ios/Info.plist");
+    assert!(
+        only.evidence
+            .iter()
+            .any(|line| line == "mobile_platform: ios"),
+        "iOS half must carry mobile_platform: ios evidence label, got {:?}",
+        only.evidence
+    );
+    // Evidence pointer uses the PlistKeyPath grammar per §7.1.
+    assert!(
+        only.evidence
+            .iter()
+            .any(|line| line == "manifest-key: NSLocationWhenInUseUsageDescription"),
+        "iOS half evidence must carry the PlistKeyPath manifest-key pointer, got {:?}",
+        only.evidence
+    );
+}
+
+#[test]
+fn hlt045_android_subcase_fires_on_androidmanifest_only_fixture() {
+    // §C `mobile_findings_set_mobile_platform_when_applicable` row for
+    // HLT-045 Android-manifest half ⇒ `mobile_platform: "android"`.
+    // Fixture: an Android-only surface (no `ios/`, no Expo `app.json`).
+    //
+    // This test is also the **first XPath consumer of
+    // `RedactedEvidence::ManifestKey`** — the evidence pointer is an
+    // XPath validated through `crate::audit::xpath::compile_check`.
+    let repo = tempdir().unwrap();
+    android_only_layout_with_permission(repo.path(), "android.permission.CAMERA");
+
+    let findings = findings_for(repo.path(), "HLT-045-MOBILE-PERMISSIONS");
+    assert_eq!(
+        findings.len(),
+        1,
+        "expected exactly one HLT-045 finding from the Android-only fixture, got {findings:?}"
+    );
+    let only = &findings[0];
+    assert_eq!(only.rule_id.as_deref(), Some("HLT-045-MOBILE-PERMISSIONS"));
+    assert_eq!(only.path, "android/AndroidManifest.xml");
+    assert!(
+        only.evidence
+            .iter()
+            .any(|line| line == "mobile_platform: android"),
+        "Android half must carry mobile_platform: android evidence label, got {:?}",
+        only.evidence
+    );
+    // Evidence pointer is an XPath naming the uses-permission element.
+    assert!(
+        only.evidence.iter().any(|line| line
+            == "manifest-key: /manifest/uses-permission[@android:name='android.permission.CAMERA']"),
+        "Android half evidence must carry the XPath manifest-key pointer, got {:?}",
+        only.evidence
+    );
+}
+
+#[test]
+fn hlt045_expo_subcase_fires_on_app_json_with_cross_platform() {
+    // §C `mobile_findings_set_mobile_platform_when_applicable` row for
+    // HLT-045 Expo `app.json` half ⇒ `mobile_platform: "cross"` (the
+    // manifest declares both platforms in one file).
+    //
+    // Fixture: pure Expo-managed surface (no `ios/`, no `android/`); the
+    // `expo.ios.bundleIdentifier` + `expo.android.package` declarations
+    // alone satisfy the surface gates per sec 6.1.
+    let repo = tempdir().unwrap();
+    expo_managed_layout_with_permission(repo.path(), "android.permission.READ_CONTACTS");
+
+    let findings = findings_for(repo.path(), "HLT-045-MOBILE-PERMISSIONS");
+    assert_eq!(
+        findings.len(),
+        1,
+        "expected exactly one HLT-045 finding from the Expo-managed fixture, got {findings:?}"
+    );
+    let only = &findings[0];
+    assert_eq!(only.rule_id.as_deref(), Some("HLT-045-MOBILE-PERMISSIONS"));
+    assert_eq!(only.path, "app.json");
+    assert!(
+        only.evidence
+            .iter()
+            .any(|line| line == "mobile_platform: cross"),
+        "Expo half must carry mobile_platform: cross evidence label, got {:?}",
+        only.evidence
+    );
+    // Evidence pointer is an RFC 6901 JSON Pointer naming the array index.
+    assert!(
+        only.evidence
+            .iter()
+            .any(|line| line == "manifest-key: /expo/android/permissions/0"),
+        "Expo half evidence must carry the JSON-pointer manifest-key, got {:?}",
+        only.evidence
     );
 }

@@ -45,5 +45,12 @@ pub fn findings(ctx: &AuditContext) -> Vec<LanguageFinding> {
     // / `has_ios_target` / `has_android_target`) is false, so non-mobile
     // repos pay only the surface-detection cost.
     out.extend(mobile_common::findings(ctx));
+    // HLT-045-MOBILE-PERMISSIONS three-surface engine per bead jk-369.7
+    // (mobile_app_support_plan.md sec 6.3 + sec 10 sub-commit 4c). All three
+    // halves return the canonical `HLT-045-MOBILE-PERMISSIONS` rule_id and
+    // gate independently on `MobileSurface::has_{ios,android,expo*}_target`.
+    out.extend(mobile_ios::findings(ctx));
+    out.extend(mobile_android::findings(ctx));
+    out.extend(mobile_expo::findings(ctx));
     out
 }

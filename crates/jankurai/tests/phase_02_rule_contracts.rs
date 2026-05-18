@@ -138,6 +138,10 @@ fn every_high_or_critical_rule_has_cap_key() {
                 "HLT-003-OWNERLESS-PATH",
                 "HLT-004-UNMAPPED-PROOF",
                 "HLT-017-OPAQUE-OBSERVABILITY",
+                // HLT-045-MOBILE-PERMISSIONS is dimension-driven (policy-manifest
+                // gap; three-mode shape per mobile_app_support_plan.md sec 6.3),
+                // not cap-driven — no recurring rule-class cap rolls up here.
+                "HLT-045-MOBILE-PERMISSIONS",
             ]
             .contains(&rule.id)
             {
@@ -205,7 +209,7 @@ fn confidence_policy_is_consistent_with_severity() {
 
 #[test]
 fn rule_count_matches_expected() {
-    assert_eq!(rules::all().len(), 44, "Expected exactly 44 stable rules");
+    assert_eq!(rules::all().len(), 45, "Expected exactly 45 stable rules");
 }
 
 #[test]
