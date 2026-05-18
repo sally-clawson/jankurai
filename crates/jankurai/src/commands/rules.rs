@@ -153,7 +153,6 @@ pub fn build_verify_report(repo: &Path) -> Result<RuleVerifyReport> {
         "HLT-046-MOBILE-PRIVACY-MANIFEST-GAP",
         "HLT-047-MOBILE-STORAGE",
         "HLT-048-MOBILE-CERT-PINNING-GAP",
-        "HLT-048-MOBILE-NATIVE-ARCH",
         "HLT-049-MOBILE-BUNDLE-REGRESSION",
         "HLT-049-MOBILE-BUNDLE-SIZE",
         "HLT-050-MOBILE-DEEPLINK-TRUST",

@@ -52,5 +52,6 @@ pub fn findings(ctx: &AuditContext) -> Vec<LanguageFinding> {
     out.extend(mobile_ios::findings(ctx));
     out.extend(mobile_android::findings(ctx));
     out.extend(mobile_expo::findings(ctx));
+    out.extend(mobile_rn::findings(ctx));
     out
 }

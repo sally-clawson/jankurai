@@ -11,7 +11,7 @@
 
 use jankurai::audit::{
     self,
-    language_rules::{mobile_android, mobile_common, mobile_expo, mobile_ios},
+    language_rules::{mobile_android, mobile_common, mobile_expo, mobile_ios, mobile_rn},
 };
 use jankurai::model::Finding;
 use std::fs;
@@ -26,8 +26,11 @@ use tempfile::tempdir;
 /// against `mobile_*.rs::catalog()` does not pollute the library's
 /// public API surface for a test-only constant (sec 10.1 lines
 /// 3249-3266).
-pub const REGISTERED_MOBILE_IDS: &[&str] =
-    &["HLT-044-MOBILE-SECRETS", "HLT-045-MOBILE-PERMISSIONS"];
+pub const REGISTERED_MOBILE_IDS: &[&str] = &[
+    "HLT-044-MOBILE-SECRETS",
+    "HLT-045-MOBILE-PERMISSIONS",
+    "HLT-048-MOBILE-NATIVE-ARCH",
+];
 
 fn write(path: &Path, text: &str) {
     if let Some(parent) = path.parent() {
@@ -144,6 +147,9 @@ fn mobile_catalog_entries_reference_stable_hlt_rules() {
         union.insert(rule.hlt_rule_id);
     }
     for rule in mobile_expo::catalog() {
+        union.insert(rule.hlt_rule_id);
+    }
+    for rule in mobile_rn::catalog() {
         union.insert(rule.hlt_rule_id);
     }
     let expected: BTreeSet<&'static str> = REGISTERED_MOBILE_IDS.iter().copied().collect();
@@ -893,12 +899,6 @@ fn hlt044_allowlist_absent_file_emits_no_findings() {
     );
 }
 
-// ---- HLT-045 missing-justification tests (sec 6.3 + bead jk-369.7) --------
-//
-// Bead jk-369.7 (4.3a) lands the **missing-justification mode only**. Modes
-// overdue / unknown-owner / owner-map-absent advisory + HLT-003 composition
-// are deferred to 4.3b (jk-blv) and tested there.
-//
 // All three module halves (iOS / Android / Expo `app.json`) emit findings
 // under the canonical `HLT-045-MOBILE-PERMISSIONS` rule_id — NOT split IDs.
 
@@ -1230,5 +1230,182 @@ fn hlt045_expo_subcase_fires_on_app_json_with_cross_platform() {
             .any(|line| line == "manifest-key: /expo/android/permissions/0"),
         "Expo half evidence must carry the JSON-pointer manifest-key, got {:?}",
         only.evidence
+    );
+}
+// ---- HLT-048 RN legacy-arch / non-Hermes tests (sub-commit 4f) -----------
+//
+// Per `docs/decisions/mobile_app_support_plan.md` sec 3 + sec 6.1 line 800:
+// HLT-048-MOBILE-NATIVE-ARCH fires when `package.json` declares
+// `react-native >= 0.82` AND `app.json` declares either
+// `newArchEnabled: false` (or omits the field entirely) OR a non-Hermes JS
+// engine (`expo.jsEngine != "hermes"` / omitted). Required-field gate:
+// `has_rn`. mobile_platform maps to `"cross"` (sec 6.6 line 1630).
+
+/// RN-bare layout pinned to `react-native ^0.82.0` so HLT-048's version
+/// gate is live. Mirrors [`rn_bare_layout`] but with the version bumped.
+fn rn_bare_layout_v0_82(repo: &Path) {
+    write(
+        &repo.join("package.json"),
+        r#"{
+  "name": "rnapp",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "react": "18.2.0",
+    "react-native": "^0.82.0"
+  }
+}
+"#,
+    );
+    fs::create_dir_all(repo.join("ios")).unwrap();
+    fs::create_dir_all(repo.join("android")).unwrap();
+    write(
+        &repo.join("ios/Info.plist"),
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict/></plist>\n",
+    );
+    write(
+        &repo.join("android/AndroidManifest.xml"),
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<manifest/>\n",
+    );
+}
+
+#[test]
+fn mobile_native_arch_risky_fixtures_emit_hlt048_findings() {
+    // §C `mobile_<rule>_risky_fixtures_emit_<HLT>_findings` row for HLT-048.
+    // Asserts >= 1 HLT-048 finding fires on a RN >= 0.82 repo whose
+    // app.json declares `newArchEnabled: false` AND `jsEngine: "jsc"` —
+    // the canonical "legacy architecture + non-Hermes" failure shape per
+    // sec 3.
+    let repo = tempdir().unwrap();
+    rn_bare_layout_v0_82(repo.path());
+    write(
+        &repo.path().join("app.json"),
+        r#"{
+  "expo": {
+    "name": "rnapp",
+    "newArchEnabled": false,
+    "jsEngine": "jsc"
+  }
+}
+"#,
+    );
+
+    let findings = findings_for(repo.path(), "HLT-048-MOBILE-NATIVE-ARCH");
+    assert!(
+        !findings.is_empty(),
+        "expected >= 1 HLT-048 finding, got {findings:?}"
+    );
+    let first = &findings[0];
+    assert_eq!(
+        first.check_id, "HLT-048-MOBILE-NATIVE-ARCH:security",
+        "check_id should encode rule and category"
+    );
+    // The detector reports against package.json — the contract is
+    // RN-config-level, not per-source-line.
+    assert_eq!(first.path, "package.json");
+    // Both legs of the risk predicate should appear in evidence so
+    // adopters can see which surface tripped.
+    assert!(
+        first
+            .evidence
+            .iter()
+            .any(|line| line == "trigger: new-arch-disabled"),
+        "evidence missing `trigger: new-arch-disabled`: {:?}",
+        first.evidence
+    );
+    assert!(
+        first
+            .evidence
+            .iter()
+            .any(|line| line == "trigger: hermes-disabled"),
+        "evidence missing `trigger: hermes-disabled`: {:?}",
+        first.evidence
+    );
+    // Severity is medium (hardness=soft, confidence=high) per sec 3.
+    assert_eq!(first.severity, "medium");
+    assert_eq!(first.hardness, "soft");
+    assert_eq!(first.confidence, "high");
+}
+
+#[test]
+fn mobile_native_arch_safe_near_miss_with_new_arch_and_hermes_enabled_emits_zero_hlt048() {
+    // §C `mobile_<rule>_safe_variant_with_near_miss_emits_no_<HLT>_findings`
+    // row for HLT-048 per sec 6.6 lines 1476-1477: "RN >= 0.82
+    // `package.json` with the New Architecture and Hermes both enabled."
+    // The version gate is live (>= 0.82), so a clean Expo skeleton on
+    // RN 0.74 would be a vacuous safe variant — instead we ship the
+    // exact same RN >= 0.82 layout with the documented opt-ins, and
+    // assert HLT-048 stays silent.
+    let repo = tempdir().unwrap();
+    rn_bare_layout_v0_82(repo.path());
+    write(
+        &repo.path().join("app.json"),
+        r#"{
+  "expo": {
+    "name": "rnapp",
+    "newArchEnabled": true,
+    "jsEngine": "hermes"
+  }
+}
+"#,
+    );
+
+    let findings = findings_for(repo.path(), "HLT-048-MOBILE-NATIVE-ARCH");
+    assert!(
+        findings.is_empty(),
+        "expected zero HLT-048 findings on near-miss (newArchEnabled=true AND jsEngine=hermes), got {findings:?}"
+    );
+}
+
+#[test]
+fn mobile_native_arch_findings_set_mobile_platform_cross_when_applicable() {
+    // §C `mobile_findings_set_mobile_platform_when_applicable` row for
+    // HLT-048 per sec 6.6 line 1630: `HLT-048-MOBILE-NATIVE-ARCH ⇒
+    // "cross"` (RN config, not platform-specific).
+    //
+    // The optional `mobile_platform` field is **not yet** wired through
+    // the finding builder at sub-commit 4f (lands with the schema
+    // extension in commit 2 and the per-rule wiring across 4b–4i). This
+    // test pins the *substantive* shape via two assertions that hold at
+    // 4f:
+    //
+    //   1. The HLT-048 finding fires from a fixture exercising the
+    //      `"cross"` mapping (RN-bare repo with both iOS and Android
+    //      surfaces live; HLT-048 reads RN config, not platform
+    //      manifests).
+    //   2. The finding's `evidence` carries the documented
+    //      `mobile_platform: cross` label so adopters can route on the
+    //      semantic before the schema field lands.
+    //
+    // When the §C `mobile_platform` field lands across commits 2 +
+    // 4b..4i, this test extends to assert
+    // `finding.mobile_platform == Some("cross")`.
+    let repo = tempdir().unwrap();
+    rn_bare_layout_v0_82(repo.path());
+    write(
+        &repo.path().join("app.json"),
+        r#"{
+  "expo": {
+    "name": "rnapp",
+    "newArchEnabled": false,
+    "jsEngine": "jsc"
+  }
+}
+"#,
+    );
+
+    let findings = findings_for(repo.path(), "HLT-048-MOBILE-NATIVE-ARCH");
+    let first = findings
+        .first()
+        .expect("expected one HLT-048 finding for cross-platform fixture");
+    assert_eq!(first.evidence_kind, "repository-scan");
+    assert_eq!(first.check_id, "HLT-048-MOBILE-NATIVE-ARCH:security");
+    assert!(
+        first
+            .evidence
+            .iter()
+            .any(|line| line == "mobile_platform: cross"),
+        "evidence missing `mobile_platform: cross` label: {:?}",
+        first.evidence
     );
 }
