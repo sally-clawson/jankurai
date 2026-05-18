@@ -403,3 +403,479 @@ fn workspace_root() -> PathBuf {
         .join("..")
         .join("..")
 }
+
+// ---- HLT-044 allowlist tests (sec 6.8 + R7-2) -----------------------------
+//
+// Tempdir-synthetic fixtures per sec 6.8 fixture convention — the
+// on-Jankurai `agent/mobile-allowlist.toml` stays empty. Each test
+// writes a synthetic allowlist into a tempdir, runs the audit, and
+// asserts on the resulting HLT-044 finding set.
+
+/// Search `findings` for an HLT-044 finding whose `evidence` carries
+/// the exact `mode: <m>` label. Returns the matching findings.
+fn findings_with_mode<'a>(findings: &'a [Finding], mode: &str) -> Vec<&'a Finding> {
+    let needle = format!("mode: {mode}");
+    findings
+        .iter()
+        .filter(|f| f.evidence.iter().any(|line| line == &needle))
+        .collect()
+}
+
+/// Convenience: write `<repo>/agent/owner-map.json` with the given owner
+/// values present. The §6.8 unknown-owner mode reads the JSON
+/// `owners` object's distinct values.
+fn write_owner_map(repo: &Path, owners: &[&str]) {
+    let mut owner_block = serde_json::Map::new();
+    for (idx, name) in owners.iter().enumerate() {
+        owner_block.insert(format!("path-{idx}/"), serde_json::Value::String((*name).to_string()));
+    }
+    let body = serde_json::json!({
+        "workspace": "fixture",
+        "owners": owner_block,
+    });
+    write(
+        &repo.join("agent/owner-map.json"),
+        &serde_json::to_string_pretty(&body).unwrap(),
+    );
+}
+
+#[test]
+fn hlt044_allowlist_suppresses_matched_path() {
+    // §6.8 + R7-2: an honored allowlist entry for HLT-044 whose
+    // `path_glob` matches a candidate finding's path suppresses the
+    // emission. Fixture: monorepo-rn layout (so `is_mobile_path`
+    // classifies `apps/mobile/...`); seed one HLT-044 trigger inside
+    // `apps/mobile/__tests__/` (allowlisted) AND one in
+    // `apps/mobile/src/screens/` (NOT allowlisted). Assert: zero
+    // findings on the __tests__/ path; >=1 finding on the screens
+    // path; no governance-mode findings (the entry is well-formed,
+    // owner known, not expired, not overbroad).
+    let repo = tempdir().unwrap();
+    monorepo_rn_layout(repo.path());
+    write_owner_map(repo.path(), &["team-mobile", "agent"]);
+    write(
+        &repo.path().join("agent/mobile-allowlist.toml"),
+        r#"schema_version = "1.0.0"
+
+[[entry]]
+rule_id    = "HLT-044-MOBILE-SECRETS"
+path_glob  = "apps/mobile/__tests__/**"
+owner      = "team-mobile"
+reason     = "test fixtures contain placeholder credentials, never deployed"
+proof_path = "agent/allowlist-justifications.md#hlt-044-test-fixture-suppression"
+expires    = "2099-12-31"
+"#,
+    );
+    // Inside the allowlisted glob — should be suppressed.
+    write(
+        &repo.path().join("apps/mobile/__tests__/login.fixture.tsx"),
+        "const K = \"AKIAIOSFODNN7EXAMPLE\";\n",
+    );
+    // Outside the allowlisted glob — should fire.
+    write(
+        &repo.path().join("apps/mobile/src/screens/LoginScreen.tsx"),
+        "const K = \"AKIAIOSFODNN7EXAMPLE\";\n",
+    );
+    let findings = findings_for(repo.path(), "HLT-044-MOBILE-SECRETS");
+
+    // The allowlisted file's emission must be suppressed.
+    let inside_emissions: Vec<&Finding> = findings
+        .iter()
+        .filter(|f| f.path == "apps/mobile/__tests__/login.fixture.tsx")
+        .collect();
+    assert!(
+        inside_emissions.is_empty(),
+        "expected zero HLT-044 findings inside allowlisted __tests__ glob, got {inside_emissions:?}"
+    );
+
+    // The outside file should still fire. Filter to actual secret
+    // emissions (path matches the source file, not the allowlist
+    // governance-mode placeholder path).
+    let outside_emissions: Vec<&Finding> = findings
+        .iter()
+        .filter(|f| f.path == "apps/mobile/src/screens/LoginScreen.tsx")
+        .collect();
+    assert_eq!(
+        outside_emissions.len(),
+        1,
+        "expected exactly one HLT-044 finding outside the allowlist, got {outside_emissions:?}"
+    );
+
+    // No governance-mode findings should appear — the entry is
+    // well-formed, owner is in the owner-map, expiry is in the
+    // future, and a single suppression doesn't trip any overbroad
+    // sub-condition.
+    let governance: Vec<&Finding> = findings
+        .iter()
+        .filter(|f| {
+            f.evidence
+                .iter()
+                .any(|line| line.starts_with("mode: allowlist-"))
+        })
+        .collect();
+    assert!(
+        governance.is_empty(),
+        "expected zero allowlist governance findings for the well-formed entry, got {governance:?}"
+    );
+}
+
+#[test]
+fn hlt044_allowlist_three_modes_fire_with_documented_severities() {
+    // §6.8 three governance modes per sec 6.8 lines 2346-2362:
+    //   (a) overdue: expires = 1970-01-01 → low / soft
+    //   (b) unknown-owner: owner not in owner-map → medium / soft
+    //   (c) malformed: required field missing → high / hard
+    // Each mode emits an HLT-044 finding tagged with the documented
+    // `mode:` label plus a `severity: <doc>` and `hardness: <doc>`
+    // evidence label so adopters can route by severity even though
+    // the underlying rules.rs RuleSpec pins severity at `critical`.
+    let repo = tempdir().unwrap();
+    monorepo_rn_layout(repo.path());
+    write_owner_map(repo.path(), &["team-mobile", "agent"]);
+    write(
+        &repo.path().join("agent/mobile-allowlist.toml"),
+        r#"schema_version = "1.0.0"
+
+# (a) overdue
+[[entry]]
+rule_id    = "HLT-044-MOBILE-SECRETS"
+path_glob  = "apps/mobile/__tests__/expired/**"
+owner      = "team-mobile"
+reason     = "ancient fixture exception"
+proof_path = "agent/allowlist-justifications.md#hlt-044-old"
+expires    = "1970-01-01"
+
+# (b) unknown-owner
+[[entry]]
+rule_id    = "HLT-044-MOBILE-SECRETS"
+path_glob  = "apps/mobile/__tests__/unknown/**"
+owner      = "team-ghost-not-in-owner-map"
+reason     = "ghost team entry"
+proof_path = "agent/allowlist-justifications.md#hlt-044-ghost"
+expires    = "2099-12-31"
+
+# (c) malformed — missing `reason`
+[[entry]]
+rule_id    = "HLT-044-MOBILE-SECRETS"
+path_glob  = "apps/mobile/__tests__/malformed/**"
+owner      = "team-mobile"
+proof_path = "agent/allowlist-justifications.md#hlt-044-malformed"
+expires    = "2099-12-31"
+"#,
+    );
+    let findings = findings_for(repo.path(), "HLT-044-MOBILE-SECRETS");
+
+    let overdue = findings_with_mode(&findings, "allowlist-overdue");
+    assert_eq!(
+        overdue.len(),
+        1,
+        "expected exactly one allowlist-overdue finding, got {overdue:?}"
+    );
+    assert!(
+        overdue[0]
+            .evidence
+            .iter()
+            .any(|line| line == "severity: low"),
+        "allowlist-overdue must carry severity: low evidence label, got {:?}",
+        overdue[0].evidence
+    );
+    assert!(
+        overdue[0]
+            .evidence
+            .iter()
+            .any(|line| line == "hardness: soft"),
+        "allowlist-overdue must carry hardness: soft evidence label, got {:?}",
+        overdue[0].evidence
+    );
+
+    let unknown = findings_with_mode(&findings, "allowlist-unknown-owner");
+    assert_eq!(
+        unknown.len(),
+        1,
+        "expected exactly one allowlist-unknown-owner finding, got {unknown:?}"
+    );
+    assert!(
+        unknown[0]
+            .evidence
+            .iter()
+            .any(|line| line == "severity: medium"),
+        "allowlist-unknown-owner must carry severity: medium evidence label, got {:?}",
+        unknown[0].evidence
+    );
+    assert!(
+        unknown[0]
+            .evidence
+            .iter()
+            .any(|line| line == "hardness: soft"),
+        "allowlist-unknown-owner must carry hardness: soft evidence label, got {:?}",
+        unknown[0].evidence
+    );
+
+    let malformed = findings_with_mode(&findings, "allowlist-malformed");
+    assert_eq!(
+        malformed.len(),
+        1,
+        "expected exactly one allowlist-malformed finding, got {malformed:?}"
+    );
+    assert!(
+        malformed[0]
+            .evidence
+            .iter()
+            .any(|line| line == "severity: high"),
+        "allowlist-malformed must carry severity: high evidence label, got {:?}",
+        malformed[0].evidence
+    );
+    assert!(
+        malformed[0]
+            .evidence
+            .iter()
+            .any(|line| line == "hardness: hard"),
+        "allowlist-malformed must carry hardness: hard evidence label, got {:?}",
+        malformed[0].evidence
+    );
+}
+
+#[test]
+fn hlt044_allowlist_four_modes_overbroad_fires() {
+    // §6.8 overbroad sub-conditions per R7-2 (4 sub-cases):
+    //   (a) glob-depth ** at depth <= 2 below mobile root → fires
+    //   (b) per-entry suppression count >= 10 → fires
+    //   (c) cumulative ratio > 0.5 (strict) → fires
+    //   (d) zero-candidate boundary (suppressed + emitted == 0)
+    //       → does NOT fire (divide-by-zero guard pinned)
+    //
+    // Each sub-case lives in its own tempdir to keep finding-count
+    // assertions unambiguous.
+
+    // Sub-case (a): glob-depth at depth <= 2 below mobile root.
+    // Per §6.8 examples: `apps/mobile/**` (depth 2 — `**` preceded by
+    // 2 segments) is one of the canonical "fires" examples.
+    {
+        let repo = tempdir().unwrap();
+        monorepo_rn_layout(repo.path());
+        write_owner_map(repo.path(), &["team-mobile", "agent"]);
+        write(
+            &repo.path().join("agent/mobile-allowlist.toml"),
+            r#"schema_version = "1.0.0"
+
+[[entry]]
+rule_id    = "HLT-044-MOBILE-SECRETS"
+path_glob  = "apps/mobile/**"
+owner      = "team-mobile"
+reason     = "broad legacy exception"
+proof_path = "agent/allowlist-justifications.md#hlt-044-broad"
+expires    = "2099-12-31"
+"#,
+        );
+        // Seed a real HLT-044 trigger inside the glob so the entry
+        // counts (otherwise some implementations might skip emitting
+        // overbroad on a glob that suppresses nothing).
+        write(
+            &repo.path().join("apps/mobile/src/screens/LoginScreen.tsx"),
+            "const K = \"AKIAIOSFODNN7EXAMPLE\";\n",
+        );
+        let findings = findings_for(repo.path(), "HLT-044-MOBILE-SECRETS");
+        let overbroad = findings_with_mode(&findings, "allowlist-overbroad");
+        let glob_depth: Vec<&Finding> = overbroad
+            .iter()
+            .copied()
+            .filter(|f| {
+                f.evidence
+                    .iter()
+                    .any(|line| line == "trigger: glob-depth")
+            })
+            .collect();
+        assert!(
+            !glob_depth.is_empty(),
+            "(a) expected >=1 allowlist-overbroad with trigger: glob-depth, got {overbroad:?}"
+        );
+    }
+
+    // Sub-case (b): per-entry suppression count >= 10. Seed 12
+    // distinct HLT-044 triggers inside the allowlisted directory.
+    {
+        let repo = tempdir().unwrap();
+        monorepo_rn_layout(repo.path());
+        write_owner_map(repo.path(), &["team-mobile", "agent"]);
+        write(
+            &repo.path().join("agent/mobile-allowlist.toml"),
+            r#"schema_version = "1.0.0"
+
+[[entry]]
+rule_id    = "HLT-044-MOBILE-SECRETS"
+path_glob  = "apps/mobile/__tests__/bulk/**"
+owner      = "team-mobile"
+reason     = "bulk fixture exception"
+proof_path = "agent/allowlist-justifications.md#hlt-044-bulk"
+expires    = "2099-12-31"
+"#,
+        );
+        for i in 0..12 {
+            write(
+                &repo
+                    .path()
+                    .join(format!("apps/mobile/__tests__/bulk/fixture_{i}.tsx")),
+                "const K = \"AKIAIOSFODNN7EXAMPLE\";\n",
+            );
+        }
+        let findings = findings_for(repo.path(), "HLT-044-MOBILE-SECRETS");
+        let overbroad = findings_with_mode(&findings, "allowlist-overbroad");
+        let count_trigger: Vec<&Finding> = overbroad
+            .iter()
+            .copied()
+            .filter(|f| {
+                f.evidence
+                    .iter()
+                    .any(|line| line == "trigger: per-entry-count")
+            })
+            .collect();
+        assert!(
+            !count_trigger.is_empty(),
+            "(b) expected >=1 allowlist-overbroad with trigger: per-entry-count, got {overbroad:?}"
+        );
+    }
+
+    // Sub-case (c): cumulative ratio > 0.5 strict. Seed 3 hits
+    // inside the allowlist (suppressed) and 2 hits outside (emitted)
+    // → ratio = 3 / 5 = 0.6 > 0.5. The glob
+    // `apps/mobile/__tests__/ratio/**` has 4 segments preceding `**`
+    // so it does NOT fire the glob-depth sub-condition (per §6.8
+    // examples), isolating the cumulative-ratio trigger under test.
+    {
+        let repo = tempdir().unwrap();
+        monorepo_rn_layout(repo.path());
+        write_owner_map(repo.path(), &["team-mobile", "agent"]);
+        write(
+            &repo.path().join("agent/mobile-allowlist.toml"),
+            r#"schema_version = "1.0.0"
+
+[[entry]]
+rule_id    = "HLT-044-MOBILE-SECRETS"
+path_glob  = "apps/mobile/__tests__/ratio/**"
+owner      = "team-mobile"
+reason     = "ratio fixture"
+proof_path = "agent/allowlist-justifications.md#hlt-044-ratio"
+expires    = "2099-12-31"
+"#,
+        );
+        for i in 0..3 {
+            write(
+                &repo
+                    .path()
+                    .join(format!("apps/mobile/__tests__/ratio/fixture_{i}.tsx")),
+                "const K = \"AKIAIOSFODNN7EXAMPLE\";\n",
+            );
+        }
+        for i in 0..2 {
+            write(
+                &repo
+                    .path()
+                    .join(format!("apps/mobile/src/screens/Real_{i}.tsx")),
+                "const K = \"AKIAIOSFODNN7EXAMPLE\";\n",
+            );
+        }
+        let findings = findings_for(repo.path(), "HLT-044-MOBILE-SECRETS");
+        let overbroad = findings_with_mode(&findings, "allowlist-overbroad");
+        let ratio_trigger: Vec<&Finding> = overbroad
+            .iter()
+            .copied()
+            .filter(|f| {
+                f.evidence
+                    .iter()
+                    .any(|line| line == "trigger: cumulative-ratio")
+            })
+            .collect();
+        assert_eq!(
+            ratio_trigger.len(),
+            1,
+            "(c) expected exactly one allowlist-overbroad with trigger: cumulative-ratio, got {overbroad:?}"
+        );
+    }
+
+    // Sub-case (d): zero-candidate boundary. No HLT-044 triggers in
+    // the repo at all (clean repo, allowlist present but unused).
+    // suppressed + emitted == 0 → cumulative-ratio MUST NOT fire.
+    // This pins the divide-by-zero guard. The narrow glob avoids
+    // tripping the glob-depth condition, and per-entry count is 0,
+    // so there should be ZERO `allowlist-overbroad` findings.
+    {
+        let repo = tempdir().unwrap();
+        monorepo_rn_layout(repo.path());
+        write_owner_map(repo.path(), &["team-mobile", "agent"]);
+        write(
+            &repo.path().join("agent/mobile-allowlist.toml"),
+            r#"schema_version = "1.0.0"
+
+[[entry]]
+rule_id    = "HLT-044-MOBILE-SECRETS"
+path_glob  = "apps/mobile/__tests__/specific/path/deep/nested/keys.ts"
+owner      = "team-mobile"
+reason     = "clean fixture entry"
+proof_path = "agent/allowlist-justifications.md#hlt-044-clean"
+expires    = "2099-12-31"
+"#,
+        );
+        let findings = findings_for(repo.path(), "HLT-044-MOBILE-SECRETS");
+        let overbroad = findings_with_mode(&findings, "allowlist-overbroad");
+        let ratio_trigger: Vec<&Finding> = overbroad
+            .iter()
+            .copied()
+            .filter(|f| {
+                f.evidence
+                    .iter()
+                    .any(|line| line == "trigger: cumulative-ratio")
+            })
+            .collect();
+        assert!(
+            ratio_trigger.is_empty(),
+            "(d) zero-candidate boundary: cumulative-ratio MUST NOT fire, got {ratio_trigger:?}"
+        );
+        // Also assert NO overbroad findings at all on a clean,
+        // narrow-glob fixture (the divide-by-zero guard plus the
+        // narrow exact-path glob give a clean baseline).
+        assert!(
+            overbroad.is_empty(),
+            "(d) zero-candidate boundary: expected zero allowlist-overbroad findings, got {overbroad:?}"
+        );
+    }
+}
+
+#[test]
+fn hlt044_allowlist_absent_file_emits_no_findings() {
+    // §6.8 line 2337: "If the allowlist file is absent, no
+    // suppressions occur (absent file != error)." This test asserts
+    // the symmetric property: no allowlist-* governance findings are
+    // emitted on a repo whose `agent/mobile-allowlist.toml` does not
+    // exist, AND that a real HLT-044 trigger still fires on its own
+    // merits (no implicit suppression).
+    let repo = tempdir().unwrap();
+    monorepo_rn_layout(repo.path());
+    // Deliberately do NOT write agent/mobile-allowlist.toml.
+    write(
+        &repo.path().join("apps/mobile/src/screens/LoginScreen.tsx"),
+        "const K = \"AKIAIOSFODNN7EXAMPLE\";\n",
+    );
+    let findings = findings_for(repo.path(), "HLT-044-MOBILE-SECRETS");
+
+    // The real HLT-044 trigger fires.
+    assert!(
+        findings
+            .iter()
+            .any(|f| f.path == "apps/mobile/src/screens/LoginScreen.tsx"),
+        "expected HLT-044 to fire on its own trigger when allowlist is absent, got {findings:?}"
+    );
+
+    // No allowlist governance-mode findings.
+    let governance: Vec<&Finding> = findings
+        .iter()
+        .filter(|f| {
+            f.evidence
+                .iter()
+                .any(|line| line.starts_with("mode: allowlist-"))
+        })
+        .collect();
+    assert!(
+        governance.is_empty(),
+        "expected zero allowlist governance findings when file is absent, got {governance:?}"
+    );
+}
