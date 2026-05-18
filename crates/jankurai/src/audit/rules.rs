@@ -953,6 +953,39 @@ pub const RULES: &[RuleSpec] = &[
         cap_key: Some("secret-like-content-detected"),
         confidence_policy: ConfidencePolicy::High,
     },
+    // HLT-045 lands per mobile_app_support_plan.md sec 6.3 sub-commit 4c (bead
+    // jk-369.7 — 4.3a). Permission-justification detector across three module
+    // halves (iOS `Info.plist`, Android `AndroidManifest.xml`, Expo `app.json`)
+    // all returning the canonical `HLT-045-MOBILE-PERMISSIONS` rule_id (NOT
+    // split IDs HLT-045-IOS/HLT-045-ANDROID etc) per sec C catalog assertion.
+    //
+    // v1 scope (this bead, 4.3a): missing-justification mode only — manifest
+    // declares a permission with no matching `[[permission]]` stanza in
+    // `agent/mobile-permissions.toml`. Modes overdue/unknown-owner +
+    // owner-map-absent advisory + HLT-003 composition land in 4.3b (jk-blv).
+    RuleSpec {
+        id: "HLT-045-MOBILE-PERMISSIONS",
+        name: "Mobile permission declared without justification",
+        category: "security",
+        tlr: "Security, secrets, agency",
+        lane: "security",
+        docs_url: "docs/BAD_MOBILE.md",
+        owner_hint: "@neverhuman",
+        evidence_kind: "policy-manifest",
+        severity: "high",
+        repairable: true,
+        repair_eligibility: RepairEligibility::HumanRequired,
+        repair_risk: RepairRisk::High,
+        repair_reason:
+            "permission justification edits require platform-policy review (review boards / store policy) and cannot be automated",
+        status: RuleStatus::Stable,
+        standard_section: "Mobile Permissions",
+        // Dimension-driven, not capped: a missing justification is a
+        // policy-manifest gap, not a recurring secret/leak class. Sec 6.3
+        // documents the three-mode shape; no per-mode cap rolls up here.
+        cap_key: None,
+        confidence_policy: ConfidencePolicy::High,
+    },
 ];
 
 pub fn all() -> &'static [RuleSpec] {

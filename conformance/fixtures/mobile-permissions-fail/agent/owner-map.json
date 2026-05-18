@@ -1,0 +1,12 @@
+{
+  "workspace": "mobile-permissions-fail",
+  "owners": {
+    "AGENTS.md": "agent",
+    "Justfile": "workspace",
+    "README.md": "workspace",
+    "app.json": "workspace",
+    "apps/": "workspace",
+    "agent/": "agent",
+    "docs/": "standard"
+  }
+}

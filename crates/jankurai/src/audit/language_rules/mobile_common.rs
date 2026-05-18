@@ -856,6 +856,103 @@ fn entry_glob_depth_overbroad(path_glob: &str, _mobile_root: &str) -> bool {
     false
 }
 
+// ---- mobile-permissions.toml parsing (HLT-045) ----------------------------
+//
+// Per `docs/decisions/mobile_app_support_plan.md` sec 6.3, every manifest-
+// declared mobile permission must be paired with a `[[permission]]` stanza
+// in `agent/mobile-permissions.toml`. Bead jk-369.7 (4.3a) lands the
+// **missing-justification mode only** — modes overdue / unknown-owner /
+// owner-map-absent land in 4.3b (jk-blv). Until those modes ship, the
+// loader exposes only the `has_{ios,android,expo}_stanza` predicates;
+// `expires` and `owner` parsing for the deferred modes is intentionally
+// not surfaced here so a partial 4.3a build cannot fire those modes
+// from an unreviewed code path.
+
+const MOBILE_PERMISSIONS_PATH: &str = "agent/mobile-permissions.toml";
+
+/// Loaded view of `agent/mobile-permissions.toml`. Bead jk-369.7 exposes
+/// only the per-platform `has_*_stanza` lookups required by the
+/// missing-justification mode. The struct is constructed via
+/// [`MobilePermissions::load`].
+#[derive(Debug, Clone, Default)]
+pub struct MobilePermissions {
+    ios_keys: Vec<String>,
+    android_keys: Vec<String>,
+    expo_keys: Vec<String>,
+}
+
+impl MobilePermissions {
+    /// Load `agent/mobile-permissions.toml` from `root`. Absent file or
+    /// parse errors yield an empty struct — every declared permission
+    /// will then count as missing-justification, which mirrors the §6.3
+    /// fail-closed semantics. The deferred 4.3b loader will emit a
+    /// `mode: malformed` advisory for TOML parse errors; in 4.3a we
+    /// silently degrade so a fresh adopter without the file still gets
+    /// useful HLT-045 signal on their first audit.
+    pub fn load(root: &Path) -> Self {
+        let path = root.join(MOBILE_PERMISSIONS_PATH);
+        let text = match std::fs::read_to_string(&path) {
+            Ok(t) => t,
+            Err(_) => return Self::default(),
+        };
+        let value: toml::Value = match toml::from_str(&text) {
+            Ok(v) => v,
+            Err(_) => return Self::default(),
+        };
+        let mut ios_keys = Vec::new();
+        let mut android_keys = Vec::new();
+        let mut expo_keys = Vec::new();
+        let entries = value
+            .as_table()
+            .and_then(|t| t.get("permission"))
+            .and_then(|p| p.as_array());
+        if let Some(arr) = entries {
+            for entry in arr {
+                let Some(table) = entry.as_table() else {
+                    continue;
+                };
+                let platform = table
+                    .get("platform")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                let key = match table.get("key").and_then(|v| v.as_str()) {
+                    Some(k) => k.to_string(),
+                    None => continue,
+                };
+                match platform {
+                    "ios" => ios_keys.push(key),
+                    "android" => android_keys.push(key),
+                    "expo" => expo_keys.push(key),
+                    _ => {}
+                }
+            }
+        }
+        Self {
+            ios_keys,
+            android_keys,
+            expo_keys,
+        }
+    }
+
+    /// True iff a `[[permission]]` stanza exists with `platform = "ios"`
+    /// and `key == <key>`.
+    pub fn has_ios_stanza(&self, key: &str) -> bool {
+        self.ios_keys.iter().any(|k| k == key)
+    }
+
+    /// True iff a `[[permission]]` stanza exists with `platform =
+    /// "android"` and `key == <key>`.
+    pub fn has_android_stanza(&self, key: &str) -> bool {
+        self.android_keys.iter().any(|k| k == key)
+    }
+
+    /// True iff a `[[permission]]` stanza exists with `platform = "expo"`
+    /// and `key == <key>`.
+    pub fn has_expo_stanza(&self, key: &str) -> bool {
+        self.expo_keys.iter().any(|k| k == key)
+    }
+}
+
 // ---- mobile-allowlist.toml parsing ----------------------------------------
 
 const MOBILE_ALLOWLIST_PATH: &str = "agent/mobile-allowlist.toml";

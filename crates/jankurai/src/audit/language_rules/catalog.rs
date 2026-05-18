@@ -106,6 +106,12 @@ pub fn all() -> &'static [LanguageRule] {
         rules.extend_from_slice(crate::audit::language_rules::release::catalog());
         rules.extend_from_slice(crate::audit::language_rules::comments::catalog());
         rules.extend_from_slice(crate::audit::language_rules::mobile_common::catalog());
+        // HLT-045 per bead jk-369.7 ships across three module halves; each
+        // catalog entry references the canonical `HLT-045-MOBILE-PERMISSIONS`
+        // hlt_rule_id (NOT split IDs).
+        rules.extend_from_slice(crate::audit::language_rules::mobile_ios::catalog());
+        rules.extend_from_slice(crate::audit::language_rules::mobile_android::catalog());
+        rules.extend_from_slice(crate::audit::language_rules::mobile_expo::catalog());
         rules
     });
     RULES.as_slice()
