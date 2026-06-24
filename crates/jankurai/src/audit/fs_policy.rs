@@ -116,6 +116,52 @@ fn parse_dead_language_allow_terms(text: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// Opt-in repo-relative path prefixes where HLT-006-DIRECT-DB-WRONG-LAYER's bare
+/// SQL-verb lexical heuristic (`select `/`insert `/`update `/`delete `) is
+/// suppressed. On a JS/TS web/UI surface those verbs are ordinary prose, UI labels,
+/// and identifiers — not database access — and a layer that is boundary-declared
+/// and compile-enforced to import no DB driver (see `boundaries.toml`
+/// `forbidden_web_imports`) cannot reach a database. Unambiguous DB-driver markers
+/// (sqlx/diesel/psycopg/sqlite3) still flag on these prefixes; only the bare-verb
+/// scan is suppressed. A missing/empty section means default behaviour (the verb
+/// scan applies everywhere), so repositories that do not opt in are unaffected.
+///
+/// ```toml
+/// [direct_db]
+/// verb_scan_exempt_prefixes = ["frontend/", "apps/web/"]
+/// ```
+pub fn direct_db_verb_scan_exempt_prefixes(root: &Path) -> Vec<String> {
+    std::fs::read_to_string(root.join("agent/audit-policy.toml"))
+        .ok()
+        .map(|text| parse_direct_db_verb_scan_exempt_prefixes(&text))
+        .unwrap_or_default()
+}
+
+fn parse_direct_db_verb_scan_exempt_prefixes(text: &str) -> Vec<String> {
+    #[derive(Debug, Deserialize, Default)]
+    struct PolicyFile {
+        #[serde(default)]
+        direct_db: DirectDbPolicy,
+    }
+    #[derive(Debug, Deserialize, Default)]
+    struct DirectDbPolicy {
+        #[serde(default)]
+        verb_scan_exempt_prefixes: Vec<String>,
+    }
+    toml::from_str::<PolicyFile>(text)
+        .ok()
+        .map(|parsed| {
+            parsed
+                .direct_db
+                .verb_scan_exempt_prefixes
+                .into_iter()
+                .map(|p| p.trim().trim_start_matches("./").to_string())
+                .filter(|p| !p.is_empty())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 fn normalize_excluded_paths<I, S>(paths: I) -> Vec<String>
 where
     I: IntoIterator<Item = S>,
@@ -193,5 +239,30 @@ mod dead_language_allow_tests {
     fn malformed_policy_is_safe_default() {
         // A broken policy must never panic or silently disable the rule globally.
         assert!(parse_dead_language_allow_terms("not = valid = toml =").is_empty());
+    }
+}
+
+#[cfg(test)]
+mod direct_db_verb_scan_tests {
+    use super::parse_direct_db_verb_scan_exempt_prefixes;
+
+    #[test]
+    fn absent_section_yields_empty_exemptions() {
+        // No opt-in -> default behaviour (verb scan applies everywhere; other repos unaffected).
+        assert!(parse_direct_db_verb_scan_exempt_prefixes("[scan]\nexcluded_paths = []\n").is_empty());
+        assert!(parse_direct_db_verb_scan_exempt_prefixes("").is_empty());
+    }
+
+    #[test]
+    fn parses_and_normalizes_declared_prefixes() {
+        let prefixes = parse_direct_db_verb_scan_exempt_prefixes(
+            "[direct_db]\nverb_scan_exempt_prefixes = [\"frontend/\", \" ./apps/web/ \", \"\"]\n",
+        );
+        assert_eq!(prefixes, vec!["frontend/", "apps/web/"]);
+    }
+
+    #[test]
+    fn malformed_policy_is_safe_default() {
+        assert!(parse_direct_db_verb_scan_exempt_prefixes("not = valid = toml =").is_empty());
     }
 }

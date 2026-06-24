@@ -325,6 +325,14 @@ pub fn is_generated_zone_protected_path(path: &str) -> bool {
         || rel == "package-lock.json"
         || rel == "pnpm-lock.yaml"
         || rel == "yarn.lock"
+        // buf/prost/protoc codegen output convention: a `**/src/gen` tree is
+        // generated from proto sources. Declaring it as a generated zone is the
+        // correct ownership rule even when it lives inside a protected prefix (e.g.
+        // a cargo crate at `crates/<name>/src/gen`) — it is not a control-plane
+        // dodge, so it must not register as a "protected generated zone" (HLT-002).
+        || rel == "src/gen"
+        || rel.ends_with("/src/gen")
+        || rel.contains("/src/gen/")
     {
         return false;
     }

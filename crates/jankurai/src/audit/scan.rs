@@ -159,6 +159,11 @@ pub fn is_generated_or_reference_path(path: &str) -> bool {
         || lower.starts_with("tips/")
         || lower.starts_with("generated/")
         || lower.contains("/generated/")
+        // buf/prost/protoc codegen output convention: `**/src/gen/**` (e.g.
+        // crates/contracts-gen/src/gen, packages/contracts/src/gen). This tree is
+        // generated from proto sources, so its generator-emitted boilerplate must
+        // not register as authored copy-paste.
+        || lower.contains("/src/gen/")
         || lower.starts_with("target/")
     {
         return true;
@@ -1765,6 +1770,21 @@ pub fn generated_zone_issues(ctx: &AuditContext) -> Vec<FindingHit> {
 }
 
 pub fn wrong_layer_db_hits(ctx: &AuditContext) -> Vec<FindingHit> {
+    // Unambiguous DB-driver markers: real database access in any non-adapter layer.
+    // These flag everywhere the rule applies, regardless of the verb-scan exemption.
+    const DB_DRIVER_TERMS: &[&str] = &["sqlx", "diesel", "psycopg", "sqlite3"];
+    // Bare SQL-verb lexical heuristic. On a JS/TS web/UI surface these verbs are
+    // ordinary prose ("update the header"), UI labels ("Delete"), and identifiers
+    // (`onSelect`) — not DB access — and a layer that is boundary-declared +
+    // compile-enforced to import no DB driver (see boundaries.toml
+    // `forbidden_web_imports`) cannot actually reach a database. A repo may opt
+    // those path prefixes out of the verb scan via `[direct_db]
+    // verb_scan_exempt_prefixes` in agent/audit-policy.toml. Absent that section the
+    // verb scan applies everywhere (upstream behaviour preserved); driver markers
+    // always flag. See fs_policy::direct_db_verb_scan_exempt_prefixes.
+    const SQL_VERB_TERMS: &[&str] = &["select ", "insert ", "update ", "delete "];
+    let verb_exempt_prefixes = crate::audit::fs_policy::direct_db_verb_scan_exempt_prefixes(&ctx.root);
+
     let mut hits = vec![];
     for file in product_files(ctx) {
         if !file.is_code && file.suffix != ".sql" {
@@ -1776,15 +1796,19 @@ pub fn wrong_layer_db_hits(ctx: &AuditContext) -> Vec<FindingHit> {
         {
             continue;
         }
-        if ["apps/web/", "crates/domain/", "frontend/", "ui/", "src/"]
+        if !["apps/web/", "crates/domain/", "frontend/", "ui/", "src/"]
             .iter()
             .any(|p| file.rel_path.starts_with(p))
-            && [
-                "select ", "insert ", "update ", "delete ", "sqlx", "diesel", "psycopg", "sqlite3",
-            ]
-            .iter()
-            .any(|m| file.text.to_ascii_lowercase().contains(m))
         {
+            continue;
+        }
+        let lower = file.text.to_ascii_lowercase();
+        let driver_hit = DB_DRIVER_TERMS.iter().any(|m| lower.contains(m));
+        let verb_scan_enabled = !verb_exempt_prefixes
+            .iter()
+            .any(|p| file.rel_path.starts_with(p.as_str()));
+        let verb_hit = verb_scan_enabled && SQL_VERB_TERMS.iter().any(|m| lower.contains(m));
+        if driver_hit || verb_hit {
             hits.push(FindingHit::new(
                 &file.rel_path,
                 1,
